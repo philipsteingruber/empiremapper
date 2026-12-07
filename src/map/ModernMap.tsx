@@ -1,4 +1,8 @@
-import { Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
+import {
+  AttributionControl,
+  Map as MapLibreMap,
+  setWorkerUrl,
+} from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import {
@@ -56,6 +60,7 @@ export function ModernMap({ onLoad, children }: ModernMapProps) {
       style: BASEMAP_STYLE_URL,
       transformStyle: (_previous, next) => muteModernMap(next),
       bounds: EUROPE_BOUNDS,
+      attributionControl: false,
     });
 
     // Errors after the first load are usually a single failed tile, which
@@ -67,6 +72,10 @@ export function ModernMap({ onLoad, children }: ModernMapProps) {
         setLoadError("The map could not be loaded. Check your connection.");
       }
     });
+    // Top-right: on phones the attribution spans the bottom edge, where the
+    // card and Snapshot panel sit.
+    map.addControl(new AttributionControl({ compact: true }), "top-right");
+
     const teardown = new AbortController();
     map.once("load", () => {
       hasLoaded = true;

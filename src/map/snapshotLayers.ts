@@ -12,7 +12,7 @@ export const SNAPSHOT_LABEL_COLOR = "#6b3a0c";
 
 const SOURCE = "snapshot";
 const LABEL_SOURCE = "snapshot-labels";
-const FILL_LAYER = "snapshot-fill";
+export const SNAPSHOT_FILL_LAYER = "snapshot-fill";
 const BORDER_LAYER = "snapshot-border";
 const LABEL_LAYER = "snapshot-label";
 
@@ -36,7 +36,7 @@ function outlineOpacity(opacity: number): number {
  */
 const OPACITY_PAINT = [
   {
-    layer: FILL_LAYER,
+    layer: SNAPSHOT_FILL_LAYER,
     property: "fill-opacity",
     of: (opacity: number) => opacity,
   },
@@ -106,12 +106,12 @@ export function addSnapshot(
   const beforeModernLabels = firstSymbolLayerId(map);
   map.addLayer(
     {
-      id: FILL_LAYER,
+      id: SNAPSHOT_FILL_LAYER,
       type: "fill",
       source: SOURCE,
       paint: {
         "fill-color": FILL_COLOR,
-        "fill-opacity": opacityOf(FILL_LAYER, opacity),
+        "fill-opacity": opacityOf(SNAPSHOT_FILL_LAYER, opacity),
       },
     },
     beforeModernLabels,
@@ -150,7 +150,7 @@ export function addSnapshot(
 
 /** Fades the whole Snapshot; at 0 only the Modern Map remains. */
 export function setSnapshotOpacity(map: MapLibreMap, opacity: number): void {
-  if (!map.getLayer(FILL_LAYER)) {
+  if (!map.getLayer(SNAPSHOT_FILL_LAYER)) {
     return;
   }
   for (const { layer, property, of } of OPACITY_PAINT) {
