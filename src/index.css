@@ -1,0 +1,35 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: system-ui, sans-serif;
+}
+
+.modern-map {
+  position: relative;
+  height: 100dvh;
+  width: 100%;
+}
+
+/* MapLibre's stylesheet sets its container to position: relative, so size it
+   directly rather than with absolute positioning. */
+.modern-map__canvas {
+  height: 100%;
+  width: 100%;
+}
+
+.modern-map__error {
+  position: absolute;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border-radius: 0.375rem;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+}
