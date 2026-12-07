@@ -13,6 +13,16 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+## Blocking edges
+
+Used by `/to-tickets` (and `/wayfinder`) whenever one ticket gates another. Publish blockers first so their issue numbers exist.
+
+- **Add a native blocking link**: `gh api --method POST repos/<owner>/<repo>/issues/<blocked>/dependencies/blocked_by -F issue_id=<blocker-db-id>`.
+- **Get the blocker's database id**: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. This is not the `#number` or the `node_id`.
+- **Check open blockers**: `issue_dependencies_summary.blocked_by` on the issue counts open blockers only.
+- **Fallback**: where native dependencies aren't available, list the blockers in the issue body's `## Blocked by` section as `#<n>` references.
+- A ticket is unblocked when every blocker is closed.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
