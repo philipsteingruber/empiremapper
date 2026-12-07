@@ -24,11 +24,24 @@ const HIDDEN_SOURCE_LAYERS = new Set([
   "landuse",
 ]);
 
-/** Province and state labels; the Modern Map labels only countries and places. */
-const NOT_A_PROVINCE_LABEL: ExpressionFilterSpecification = [
+/**
+ * Place labels the Modern Map leaves out: provinces and states, and anything
+ * smaller than a village, which is street-level detail.
+ */
+const HIDDEN_PLACE_CLASSES = [
+  "state",
+  "province",
+  "suburb",
+  "quarter",
+  "neighbourhood",
+  "hamlet",
+  "isolated_dwelling",
+];
+
+const SHOWN_PLACE_LABELS: ExpressionFilterSpecification = [
   "match",
   ["get", "class"],
-  ["state", "province"],
+  HIDDEN_PLACE_CLASSES,
   false,
   true,
 ];
@@ -64,7 +77,7 @@ function narrowFilter(
 function muteLayer(layer: LayerSpecification): LayerSpecification {
   switch (sourceLayerOf(layer)) {
     case "place":
-      return narrowFilter(layer, NOT_A_PROVINCE_LABEL);
+      return narrowFilter(layer, SHOWN_PLACE_LABELS);
     case "boundary": {
       const countryBorders = narrowFilter(layer, COUNTRY_BORDERS_ONLY);
       if (countryBorders.type !== "line") {
@@ -82,7 +95,7 @@ function muteLayer(layer: LayerSpecification): LayerSpecification {
 
 /**
  * Turns a full OpenMapTiles basemap style into the muted Modern Map: no
- * streets, buildings, points of interest or provinces, with today's country
+ * streets, buildings, points of interest, provinces or neighbourhoods, with today's country
  * borders in their own colour so they stay distinct from Snapshot borders.
  */
 export function muteModernMap(style: StyleSpecification): StyleSpecification {

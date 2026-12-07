@@ -79,6 +79,30 @@ describe("muteModernMap", () => {
     expect(drawsFeature(layer, { class: "province" })).toBe(false);
   });
 
+  it("hides labels for places smaller than a village", () => {
+    const style = styleWith([vectorLayer("labels", "place")]);
+
+    const [layer] = muteModernMap(style).layers;
+
+    for (const placeClass of [
+      "suburb",
+      "quarter",
+      "neighbourhood",
+      "hamlet",
+      "isolated_dwelling",
+    ]) {
+      expect(drawsFeature(layer, { class: placeClass })).toBe(false);
+    }
+  });
+
+  it("keeps village labels on place layers", () => {
+    const style = styleWith([vectorLayer("labels", "place")]);
+
+    const [layer] = muteModernMap(style).layers;
+
+    expect(drawsFeature(layer, { class: "village" })).toBe(true);
+  });
+
   it("keeps city labels on place layers", () => {
     const style = styleWith([vectorLayer("labels", "place")]);
 
