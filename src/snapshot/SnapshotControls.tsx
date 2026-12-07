@@ -1,0 +1,128 @@
+import { ChevronDown } from "lucide-react";
+import { useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
+import { COUNTRY_BORDER_COLOR } from "@/map/muteModernMap";
+import {
+  SNAPSHOT_BORDER_COLOR,
+  SNAPSHOT_LABEL_COLOR,
+} from "@/map/snapshotLayers";
+import { SNAPSHOT_FILL_PALETTE } from "@/snapshot/fillPalette";
+
+interface SnapshotControlsProps {
+  /** The Snapshot's date, already formatted for reading. */
+  dateLabel: string;
+  opacity: number;
+  onOpacityChange: (opacity: number) => void;
+  error: string | null;
+}
+
+/** Phones start with the legend folded so it doesn't cover the map. */
+function legendStartsOpen(): boolean {
+  return window.matchMedia("(min-width: 640px)").matches;
+}
+
+/**
+ * The panel over the map: the Snapshot's date, how strongly it covers the
+ * Modern Map, and a symbol legend telling the Snapshot apart from today.
+ */
+export function SnapshotControls({
+  dateLabel,
+  opacity,
+  onOpacityChange,
+  error,
+}: SnapshotControlsProps) {
+  const [legendOpen, setLegendOpen] = useState(legendStartsOpen);
+
+  return (
+    <Card
+      size="sm"
+      className="absolute top-3 left-3 w-[min(20rem,calc(100vw-1.5rem))] gap-3"
+    >
+      <CardHeader>
+        <CardTitle>{dateLabel}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm">
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <Label className="gap-3 font-normal">
+          <span className="shrink-0">Snapshot</span>
+          <Slider
+            aria-label="Snapshot opacity"
+            min={0}
+            max={1}
+            step={0.05}
+            // An array value: the shadcn wrapper draws one thumb per entry.
+            value={[opacity]}
+            onValueChange={(value) =>
+              onOpacityChange(typeof value === "number" ? value : value[0])
+            }
+          />
+        </Label>
+        <Collapsible open={legendOpen} onOpenChange={setLegendOpen}>
+          <CollapsibleTrigger className="flex w-full items-center justify-between font-medium">
+            Legend
+            <ChevronDown
+              aria-hidden
+              className="size-4 transition-transform data-panel-open:rotate-180"
+              data-panel-open={legendOpen ? "" : undefined}
+            />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <Legend dateLabel={dateLabel} />
+          </CollapsibleContent>
+        </Collapsible>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Legend({ dateLabel }: { dateLabel: string }) {
+  return (
+    <dl className="mt-2 grid grid-cols-[2.5rem_1fr] items-center gap-x-3 gap-y-2 text-xs">
+      <dt className="col-span-2 text-[0.65rem] tracking-wider text-muted-foreground uppercase">
+        {dateLabel}
+      </dt>
+      <dd
+        aria-hidden
+        className="h-3.5"
+        style={{
+          background: `${SNAPSHOT_FILL_PALETTE[0]}99`,
+          border: `2px solid ${SNAPSHOT_BORDER_COLOR}`,
+        }}
+      />
+      <dd>Country (colours only tell neighbours apart)</dd>
+      <dd
+        aria-hidden
+        className="text-center italic"
+        style={{ color: SNAPSHOT_LABEL_COLOR }}
+      >
+        Abc
+      </dd>
+      <dd>Country name then</dd>
+      <dt className="col-span-2 mt-1 text-[0.65rem] tracking-wider text-muted-foreground uppercase">
+        Today
+      </dt>
+      <dd
+        aria-hidden
+        className="h-0"
+        style={{ borderTop: `2px solid ${COUNTRY_BORDER_COLOR}` }}
+      />
+      <dd>Today&apos;s border</dd>
+      <dd aria-hidden className="text-center">
+        Abc
+      </dd>
+      <dd>Place today</dd>
+    </dl>
+  );
+}

@@ -1,7 +1,13 @@
 import { Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import { useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { muteModernMap } from "./muteModernMap";
 
 // MapLibre looks for its worker next to its own module, which Vite's
@@ -16,13 +22,26 @@ const EUROPE_BOUNDS: [[number, number], [number, number]] = [
   [32, 60],
 ];
 
-/**
- * Full-screen MapLibre map showing the muted Modern Map. Later tickets add
- * Snapshot layers on top of it.
- */
-export function ModernMap() {
+interface ModernMapProps {
+  /**
+   * Called once the Modern Map has loaded, so Snapshot layers can be added on
+   * top. The signal aborts when the map is torn down; anything still loading
+   * for it should stop.
+   */
+  onLoad: (map: MapLibreMap, signal: AbortSignal) => void;
+  children?: ReactNode;
+}
+
+/** Full-screen MapLibre map showing the muted Modern Map. */
+export function ModernMap({ onLoad, children }: ModernMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // The map is created once, but the parent's onLoad may change between
+  // renders; useEffectEvent lets the effect call the latest one without
+  // listing it as a dependency, which would rebuild the map.
+  const handleLoad = useEffectEvent((map: MapLibreMap, signal: AbortSignal) =>
+    onLoad(map, signal),
+  );
 
   // MapLibre is an imperative library bound to a DOM node, so creating and
   // tearing it down has to follow the component's mount lifecycle.
@@ -48,12 +67,17 @@ export function ModernMap() {
         setLoadError("The map could not be loaded. Check your connection.");
       }
     });
+    const teardown = new AbortController();
     map.once("load", () => {
       hasLoaded = true;
       setLoadError(null);
+      handleLoad(map, teardown.signal);
     });
 
-    return () => map.remove();
+    return () => {
+      teardown.abort();
+      map.remove();
+    };
   }, []);
 
   return (
@@ -64,6 +88,7 @@ export function ModernMap() {
           {loadError}
         </p>
       )}
+      {children}
     </div>
   );
 }
