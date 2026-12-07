@@ -1,0 +1,458 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Question: how should a Snapshot and the Modern Map share the screen?
+  Three variants of the 31 Aug 1939 Snapshot, switchable via ?variant=A|B|C (or ← →):
+    A  Layered  — overlay on top of the modern map, with an opacity slider
+    B  Swipe    — drag a divider: historical on the left, modern on the right
+    C  Side by side — two synced maps
+  Shared toggles (not the question, just knobs): Modern Map detail, city label format.
+  Data: OpenHistoricalMap (CC0), extracted by build-data.mjs. Basemap: OpenFreeMap positron.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PROTOTYPE — 31 Aug 1939 overlay</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" />
+<script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+  #stage { position: absolute; inset: 0; }
+  .map { position: absolute; inset: 0; }
+  /* C: side by side */
+  #stage.side { display: flex; }
+  #stage.side .map { position: relative; flex: 1; inset: auto; }
+  #stage.side .map + .map { border-left: 3px solid #222; }
+  @media (max-width: 700px) {
+    #stage.side { flex-direction: column; }
+    #stage.side .map + .map { border-left: 0; border-top: 3px solid #222; }
+  }
+  .tag { position: absolute; top: 8px; right: 8px; z-index: 5; background: #222; color: #fff;
+    font-size: 11px; padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+  .cross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+    z-index: 5; pointer-events: none; }
+  .cross::before, .cross::after { content: ""; position: absolute; background: #d00; }
+  .cross::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  .cross::after { top: 10px; left: 0; height: 2px; width: 22px; }
+  /* B: swipe */
+  #divider { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #222;
+    z-index: 6; cursor: ew-resize; touch-action: none; }
+  #divider::after { content: "⇔"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    background: #222; color: #fff; border-radius: 50%; width: 34px; height: 34px; display: grid;
+    place-items: center; font-size: 18px; }
+  /* Panel */
+  #panel { position: absolute; top: 10px; left: 10px; z-index: 10; background: rgba(255,255,255,.95);
+    border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.2); padding: 10px 12px; font-size: 13px;
+    max-width: calc(100vw - 20px); }
+  #panel h1 { font-size: 14px; margin: 0 0 6px; }
+  #panel .proto { color: #b00; font-weight: 700; font-size: 10px; letter-spacing: .05em; }
+  #panel label { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+  #panel details summary { cursor: pointer; margin-top: 4px; color: #555; }
+  /* Legend */
+  #corner { position: absolute; left: 10px; bottom: 70px; z-index: 11; display: flex; flex-direction: column;
+    gap: 8px; align-items: flex-start; width: min(420px, calc(100vw - 20px)); pointer-events: none; }
+  #corner > * { pointer-events: auto; }
+  #legend { background: rgba(255,255,255,.95);
+    border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.2); padding: 8px 12px; font-size: 12px; }
+  #legend summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+  #legend .row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  #legend .sw { width: 28px; height: 14px; flex: none; }
+  #legend .grp { margin-top: 8px; font-size: 10px; letter-spacing: .06em; color: #888; text-transform: uppercase; }
+  #legend .hist { color: #6b3a0c; font-style: italic; }
+  #legend .hint { margin-top: 8px; color: #666; }
+  /* Card */
+  #card { width: 100%;
+    background: #fff; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.3); padding: 12px 14px;
+    font-size: 14px; display: none; max-height: 40vh; overflow: auto; }
+  #card h2 { margin: 0; font-size: 17px; }
+  #card .native { color: #555; font-style: italic; }
+  #card .meta { color: #333; margin: 6px 0; font-size: 13px; }
+  #card .sk { height: 11px; border-radius: 4px; margin: 8px 0;
+    background: linear-gradient(90deg, #ececec 25%, #f7f7f7 50%, #ececec 75%); background-size: 200% 100%;
+    animation: sk 1.1s linear infinite; }
+  @keyframes sk { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  #card .close { float: right; border: 0; background: none; font-size: 20px; cursor: pointer; }
+  /* Prototype switcher */
+  #switcher { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 20;
+    display: flex; align-items: center; gap: 4px; background: #111; color: #fff; border-radius: 999px;
+    padding: 6px 8px; box-shadow: 0 4px 14px rgba(0,0,0,.45); font-size: 13px; white-space: nowrap; }
+  #switcher button { background: #333; color: #fff; border: 0; border-radius: 999px; width: 30px; height: 30px;
+    cursor: pointer; font-size: 15px; }
+  #switcher span { padding: 0 10px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="panel">
+  <div class="proto">PROTOTYPE</div>
+  <h1>31 Aug 1939 — Eve of war</h1>
+  <label id="opacityRow">Overlay
+    <input id="opacity" type="range" min="0" max="100" value="45" />
+  </label>
+  <details>
+    <summary>Knobs</summary>
+    <label>Modern Map
+      <select id="detail">
+        <option value="full">Full (streets etc.)</option>
+        <option value="muted" selected>Muted (borders, cities, rivers)</option>
+        <option value="minimal">Minimal (no modern labels)</option>
+      </select>
+    </label>
+    <label>City labels
+      <select id="labelFmt">
+        <option value="hm" selected>Historical (Modern)</option>
+        <option value="mh">Modern (Historical)</option>
+        <option value="two">Historical / Modern on two lines</option>
+        <option value="en">English: Historical (Modern)</option>
+      </select>
+    </label>
+    <label><input id="showModernLabels" type="checkbox" checked /> Modern city labels under overlay</label>
+    <label><input id="hoverCards" type="checkbox" checked /> Show card on hover (desktop)</label>
+  </details>
+</div>
+
+<div id="corner">
+<div id="card"></div>
+<details id="legend" open>
+  <summary>Legend</summary>
+  <div class="grp">31 Aug 1939</div>
+  <div class="row"><span class="sw" style="background:#e8a87c99;border:2px solid #5a3510"></span>Country, incl. protectorates and colonies (colours only tell neighbours apart)</div>
+  <div class="row"><span class="sw" style="background:#bb222233;border:2px dashed #b22"></span>Region, e.g. Polish Corridor</div>
+  <div class="row"><span class="sw hist" style="width:auto">Breslau (Wrocław)</span>City: name in 1939 (name today)</div>
+  <div class="grp">Today</div>
+  <div class="row"><span class="sw" style="border-top:2px solid #2f6db5;height:0"></span>Today's border</div>
+  <div class="row"><span class="sw" style="width:auto">Wrocław</span>City today</div>
+  <div class="hint">Tap a country or city for details.</div>
+</details>
+</div>
+
+<div id="switcher">
+  <button id="prev" aria-label="Previous variant">◀</button>
+  <span id="variantLabel"></span>
+  <button id="next" aria-label="Next variant">▶</button>
+</div>
+
+<script>
+const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
+const HOME = { center: [15, 51], zoom: 4 };
+const VARIANTS = { A: "Layered", B: "Swipe", C: "Side by side" };
+const HIST_TEXT = "#6b3a0c";
+const HIST_BORDER = "#5a3510";
+const TODAY_BORDER = "#2f6db5";
+const PALETTE = ["#e8a87c", "#85c1a8", "#c3a6d8", "#f2d36b", "#8fb3de", "#e59a9a", "#b5cf7e", "#d9b38c"];
+
+const params = new URLSearchParams(location.search);
+let variant = VARIANTS[params.get("variant")] ? params.get("variant") : "A";
+const state = {
+  opacity: 0.45,
+  detail: "muted",
+  labelFmt: "hm",
+  showModernLabels: true,
+  hoverCards: true,
+};
+
+let boundaries, cities, countryLabels;
+let maps = [];
+
+// ---------- data ----------
+async function loadData() {
+  [boundaries, cities] = await Promise.all([
+    fetch("data/boundaries.geojson").then((r) => r.json()),
+    fetch("data/cities.geojson").then((r) => r.json()),
+  ]);
+  boundaries.features.forEach((f, i) => { f.properties.color = PALETTE[i % PALETTE.length]; });
+  // One label point per feature: bbox centre of its largest ring
+  countryLabels = { type: "FeatureCollection", features: boundaries.features.map((f) => {
+    const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
+    let best = null, bestArea = -1;
+    for (const p of polys) {
+      const xs = p[0].map((c) => c[0]), ys = p[0].map((c) => c[1]);
+      const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      const area = (box[2] - box[0]) * (box[3] - box[1]);
+      if (area > bestArea) { bestArea = area; best = box; }
+    }
+    return { type: "Feature", properties: { ...f.properties, area: bestArea },
+      geometry: { type: "Point", coordinates: [(best[0] + best[2]) / 2, (best[1] + best[3]) / 2] } };
+  }) };
+}
+
+// ---------- basemap detail ----------
+const STREETS = ["transportation", "transportation_name", "building", "poi", "aeroway", "aerodrome_label",
+  "housenumber", "park", "landuse", "landcover", "mountain_peak"];
+function applyDetail(map, detail, modernLabels = true) {
+  for (const layer of map.getStyle().layers) {
+    if (layer.id.startsWith("ov-")) continue;
+    const sl = layer["source-layer"];
+    if (!sl) continue;
+    let visible = true;
+    if (detail !== "full" && STREETS.includes(sl)) visible = false;
+    if (detail !== "full" && ["label_state", "label_other", "boundary_3"].includes(layer.id)) visible = false;
+    if (sl === "boundary" && layer.id !== "boundary_3") {
+      map.setPaintProperty(layer.id, "line-color", TODAY_BORDER);
+    }
+    if (detail === "minimal" && (layer.type === "symbol")) visible = false;
+    if (!modernLabels && sl === "place") visible = false;
+    map.setLayoutProperty(layer.id, "visibility", visible ? "visible" : "none");
+  }
+}
+
+// ---------- overlay ----------
+function cityText(fmt) {
+  const h = fmt === "en" ? ["get", "historical_en"] : ["get", "historical"];
+  const m = fmt === "en" ? ["get", "modern_en"] : ["get", "modern"];
+  const has = ["!=", ["get", "modern"], ""];
+  if (fmt === "mh") return ["case", has, ["concat", m, " (", h, ")"], h];
+  if (fmt === "two") return ["case", has, ["concat", h, "\n", m], h];
+  return ["case", has, ["concat", h, " (", m, ")"], h];
+}
+
+function addOverlay(map, opacity) {
+  const font = ["Noto Sans Italic"];
+  map.addSource("ov-b", { type: "geojson", data: boundaries });
+  map.addSource("ov-l", { type: "geojson", data: countryLabels });
+  map.addSource("ov-c", { type: "geojson", data: cities });
+  map.addLayer({ id: "ov-fill", type: "fill", source: "ov-b",
+    filter: ["all", ["==", ["get", "kind"], "country"], ["==", ["get", "dependent"], 0]],
+    paint: { "fill-color": ["get", "color"], "fill-opacity": opacity } });
+  // Dependencies (protectorates, colonies) are Countries drawn on top of the Country that controls them
+  map.addLayer({ id: "ov-dep-fill", type: "fill", source: "ov-b",
+    filter: ["all", ["==", ["get", "kind"], "country"], ["==", ["get", "dependent"], 1]],
+    paint: { "fill-color": ["get", "color"], "fill-opacity": opacity } });
+  map.addLayer({ id: "ov-region-fill", type: "fill", source: "ov-b", filter: ["==", ["get", "kind"], "region"],
+    paint: { "fill-color": "#b22", "fill-opacity": opacity * 0.5 } });
+  map.addLayer({ id: "ov-region-line", type: "line", source: "ov-b", filter: ["==", ["get", "kind"], "region"],
+    paint: { "line-color": "#b22", "line-width": 2, "line-dasharray": [2, 1], "line-opacity": Math.min(1, opacity * 2) } });
+  map.addLayer({ id: "ov-line", type: "line", source: "ov-b", filter: ["==", ["get", "kind"], "country"],
+    paint: { "line-color": HIST_BORDER, "line-width": 1.6, "line-opacity": Math.min(1, opacity * 2.2) } });
+  map.addLayer({ id: "ov-country-label", type: "symbol", source: "ov-l",
+    layout: { "text-field": ["get", "name_en"], "text-font": font, "text-transform": "uppercase",
+      "text-size": ["interpolate", ["linear"], ["zoom"], 3, 10, 6, 15], "text-letter-spacing": 0.08,
+      "text-max-width": 8, "symbol-sort-key": ["-", 0, ["get", "area"]] },
+    paint: { "text-color": ["case", ["==", ["get", "kind"], "region"], "#911", HIST_TEXT],
+      "text-halo-color": "#fff", "text-halo-width": 1.5, "text-opacity": Math.min(1, opacity * 2.2) } });
+  map.addLayer({ id: "ov-city-dot", type: "circle", source: "ov-c",
+    filter: ["any", ["==", ["get", "capital"], 1], [">", ["get", "population"], 150000], [">=", ["zoom"], 5.5]],
+    paint: { "circle-radius": 3, "circle-color": HIST_TEXT, "circle-stroke-color": "#fff", "circle-stroke-width": 1,
+      "circle-opacity": Math.min(1, opacity * 2.2) } });
+  map.addLayer({ id: "ov-city-label", type: "symbol", source: "ov-c",
+    filter: ["any", ["==", ["get", "capital"], 1], [">", ["get", "population"], 150000], [">=", ["zoom"], 5.5]],
+    layout: { "text-field": cityText(state.labelFmt), "text-font": font, "text-size": 12,
+      "text-offset": [0, 0.9], "text-anchor": "top", "symbol-sort-key": ["-", 0, ["get", "population"]] },
+    paint: { "text-color": HIST_TEXT, "text-halo-color": "#fff", "text-halo-width": 1.5,
+      "text-opacity": Math.min(1, opacity * 2.2) } });
+  // Click always works; with "hover" on, moving the mouse over something shows its card too
+  map.on("click", (e) => showFor(pick(map, e.point)));
+  map.on("mousemove", (e) => { if (state.hoverCards) showFor(pick(map, e.point)); });
+  map.getCanvas().addEventListener("mouseleave", () => { if (state.hoverCards) showFor(null); });
+  for (const id of ["ov-fill", "ov-dep-fill", "ov-region-fill", "ov-city-dot"]) {
+    map.on("mouseenter", id, () => (map.getCanvas().style.cursor = "pointer"));
+    map.on("mouseleave", id, () => (map.getCanvas().style.cursor = ""));
+  }
+}
+
+function setOverlayOpacity(map, o) {
+  if (!map.getLayer("ov-fill")) return;
+  map.setPaintProperty("ov-fill", "fill-opacity", o);
+  map.setPaintProperty("ov-dep-fill", "fill-opacity", o);
+  map.setPaintProperty("ov-region-fill", "fill-opacity", o * 0.5);
+  const strong = Math.min(1, o * 2.2);
+  for (const id of ["ov-line", "ov-region-line"]) map.setPaintProperty(id, "line-opacity", strong);
+  for (const id of ["ov-country-label", "ov-city-label"]) map.setPaintProperty(id, "text-opacity", strong);
+  map.setPaintProperty("ov-city-dot", "circle-opacity", strong);
+}
+
+// ---------- card ----------
+const card = document.getElementById("card");
+let cardKey = null;
+function hideCard() { card.style.display = "none"; cardKey = null; }
+function pick(map, point) {
+  const box = [[point.x - 4, point.y - 4], [point.x + 4, point.y + 4]];
+  const city = map.queryRenderedFeatures(box, { layers: ["ov-city-dot"] })[0];
+  if (city) return { type: "city", p: city.properties };
+  const f = map.queryRenderedFeatures(point, { layers: ["ov-region-fill", "ov-dep-fill", "ov-fill"] })[0];
+  return f ? { type: "area", p: f.properties } : null;
+}
+function showFor(hit) {
+  if (!hit) return hideCard();
+  const key = hit.type + ":" + (hit.p.id ?? hit.p.historical);
+  if (key === cardKey) return; // same thing: don't re-render or refetch
+  cardKey = key;
+  if (hit.type === "city") showCityCard(hit.p); else showCountryCard(hit.p);
+}
+const summaryCache = new Map();
+const summaryDone = new Map(); // key → resolved summary (or null), for instant re-display
+const SKELETON = '<div class="sk" style="width:100%"></div><div class="sk" style="width:94%"></div><div class="sk" style="width:97%"></div><div class="sk" style="width:58%"></div>';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function wikiSummary(p) {
+  const k = p.wikidata || p.wikipedia;
+  if (!k) return null;
+  if (!summaryCache.has(k)) summaryCache.set(k, (async () => {
+    let title = p.wikipedia?.startsWith("en:") ? p.wikipedia.slice(3) : null;
+    if (!title && p.wikidata) {
+      const wd = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${p.wikidata}&props=sitelinks&sitefilter=enwiki&format=json&origin=*`).then((r) => r.json());
+      title = wd.entities?.[p.wikidata]?.sitelinks?.enwiki?.title;
+    }
+    if (!title) { summaryDone.set(k, null); return null; }
+    const s = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`).then((r) => r.json());
+    summaryDone.set(k, s);
+    return s;
+  })().catch((err) => { summaryCache.delete(k); throw err; }));
+  return summaryCache.get(k);
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+async function showCountryCard(p) {
+  const kind = p.kind === "region" ? "Region"
+    : p.dependent ? `${p.border_type ? p.border_type[0].toUpperCase() + p.border_type.slice(1) : "Dependency"}${p.controlled_by ? ` controlled by ${esc(p.controlled_by)}` : ""}`
+    : "Country";
+  card.innerHTML = `<button class="close" onclick="hideCard()">×</button><h2>${esc(p.name_en)}</h2>
+    ${p.name_native !== p.name_en ? `<div class="native">${esc(p.name_native)}</div>` : ""}
+    <div class="meta">${kind} · ${esc(p.start || "?")} – ${esc(p.end || "today")} <small>(end date exclusive)</small></div>
+    <div id="summary">${SKELETON}</div>`;
+  card.style.display = "block";
+  const mine = cardKey;
+  const el = () => (cardKey === mine ? document.getElementById("summary") : null) || { set innerHTML(_) {} };
+  try {
+    const k = p.wikidata || p.wikipedia;
+    // While hovering, only fetch once the pointer rests on something (avoids a request per border crossed)
+    if (state.hoverCards && k && !summaryDone.has(k)) {
+      await wait(250);
+      if (cardKey !== mine) return;
+    }
+    const s = await wikiSummary(p);
+    if (!s) { el().innerHTML = "<em>No English Wikipedia link in the data.</em>"; return; }
+    el().innerHTML = `<p>${esc(s.extract)}</p><a href="${esc(s.content_urls?.desktop?.page)}" target="_blank" rel="noopener">Read on Wikipedia →</a>`;
+  } catch (err) {
+    el().innerHTML = `<em>Couldn't load Wikipedia: ${esc(err.message)}</em>`;
+  }
+}
+function showCityCard(p) {
+  card.innerHTML = `<button class="close" onclick="hideCard()">×</button><h2>${esc(p.historical)}</h2>
+    <div class="meta">${p.modern ? `Today: <b>${esc(p.modern)}</b>` : "Same name today"}
+    ${p.alt_de && p.alt_de !== p.historical ? ` · German: ${esc(p.alt_de)}` : ""}
+    ${p.historical_en !== p.historical ? ` · English: ${esc(p.historical_en)}` : ""}</div>`;
+  card.style.display = "block";
+}
+
+// ---------- maps & variants ----------
+function makeMap(container, { overlay, detail, opacity, modernLabels = true }) {
+  const map = new maplibregl.Map({ container, style: BASEMAP, ...HOME, attributionControl: { compact: true },
+    customAttribution: "Historical borders: <a href='https://www.openhistoricalmap.org'>OpenHistoricalMap</a>" });
+  map.on("load", () => {
+    applyDetail(map, detail, modernLabels);
+    if (overlay) addOverlay(map, opacity);
+  });
+  map._proto = { overlay, role: overlay ? "historical" : "modern" };
+  return map;
+}
+
+function syncMaps(a, b) {
+  let lock = false;
+  const sync = (src, dst) => src.on("move", () => {
+    if (lock) return; lock = true;
+    dst.jumpTo({ center: src.getCenter(), zoom: src.getZoom(), bearing: src.getBearing(), pitch: src.getPitch() });
+    lock = false;
+  });
+  sync(a, b); sync(b, a);
+}
+
+function render() {
+  maps.forEach((m) => m.remove());
+  maps = [];
+  hideCard();
+  const stage = document.getElementById("stage");
+  stage.innerHTML = "";
+  stage.className = "";
+  document.getElementById("opacityRow").style.display = variant === "A" ? "" : "none";
+  document.getElementById("legend").style.display = variant === "A" ? "" : "none";
+  document.getElementById("variantLabel").textContent = `${variant} (${VARIANTS[variant]})`;
+
+  if (variant === "A") {
+    const el = Object.assign(document.createElement("div"), { className: "map" });
+    stage.append(el);
+    maps.push(makeMap(el, { overlay: true, detail: state.detail, opacity: state.opacity, modernLabels: state.showModernLabels }));
+  }
+
+  if (variant === "B") {
+    const modern = Object.assign(document.createElement("div"), { className: "map" });
+    const hist = Object.assign(document.createElement("div"), { className: "map" });
+    const divider = Object.assign(document.createElement("div"), { id: "divider" });
+    stage.append(modern, hist, divider);
+    const tagL = Object.assign(document.createElement("div"), { className: "tag", textContent: "1939" });
+    tagL.style.right = "auto"; tagL.style.left = "8px"; tagL.style.top = "auto"; tagL.style.bottom = "70px";
+    const tagR = Object.assign(document.createElement("div"), { className: "tag", textContent: "Today" });
+    tagR.style.top = "auto"; tagR.style.bottom = "70px";
+    stage.append(tagL, tagR);
+    const mModern = makeMap(modern, { overlay: false, detail: state.detail });
+    const mHist = makeMap(hist, { overlay: true, detail: "minimal", opacity: 0.75 });
+    maps.push(mHist, mModern);
+    syncMaps(mHist, mModern);
+    let x = window.innerWidth / 2;
+    const place = () => { divider.style.left = x + "px"; hist.style.clipPath = `inset(0 ${window.innerWidth - x}px 0 0)`; };
+    place();
+    divider.addEventListener("pointerdown", (e) => {
+      divider.setPointerCapture(e.pointerId);
+      const move = (ev) => { x = Math.max(0, Math.min(window.innerWidth, ev.clientX)); place(); };
+      divider.addEventListener("pointermove", move);
+      divider.addEventListener("pointerup", () => divider.removeEventListener("pointermove", move), { once: true });
+    });
+  }
+
+  if (variant === "C") {
+    stage.className = "side";
+    const hist = Object.assign(document.createElement("div"), { className: "map" });
+    const modern = Object.assign(document.createElement("div"), { className: "map" });
+    stage.append(hist, modern);
+    for (const [el, t] of [[hist, "1939"], [modern, "Today"]]) {
+      el.append(Object.assign(document.createElement("div"), { className: "tag", textContent: t }));
+      el.append(Object.assign(document.createElement("div"), { className: "cross" }));
+    }
+    const mHist = makeMap(hist, { overlay: true, detail: "minimal", opacity: 0.75 });
+    const mModern = makeMap(modern, { overlay: false, detail: state.detail });
+    maps.push(mHist, mModern);
+    syncMaps(mHist, mModern);
+  }
+}
+
+// ---------- controls ----------
+document.getElementById("opacity").addEventListener("input", (e) => {
+  state.opacity = e.target.value / 100;
+  maps.forEach((m) => setOverlayOpacity(m, state.opacity));
+});
+document.getElementById("detail").addEventListener("change", (e) => {
+  state.detail = e.target.value;
+  maps.forEach((m) => applyDetail(m, m._proto.overlay && variant !== "A" ? "minimal" : state.detail, state.showModernLabels));
+});
+document.getElementById("labelFmt").addEventListener("change", (e) => {
+  state.labelFmt = e.target.value;
+  maps.forEach((m) => m.getLayer("ov-city-label") && m.setLayoutProperty("ov-city-label", "text-field", cityText(state.labelFmt)));
+});
+document.getElementById("hoverCards").addEventListener("change", (e) => { state.hoverCards = e.target.checked; });
+document.getElementById("showModernLabels").addEventListener("change", (e) => {
+  state.showModernLabels = e.target.checked;
+  maps.forEach((m) => applyDetail(m, m._proto.overlay && variant !== "A" ? "minimal" : state.detail, state.showModernLabels));
+});
+
+function go(delta) {
+  const keys = Object.keys(VARIANTS);
+  variant = keys[(keys.indexOf(variant) + delta + keys.length) % keys.length];
+  const u = new URL(location.href);
+  u.searchParams.set("variant", variant);
+  history.replaceState(null, "", u);
+  render();
+}
+document.getElementById("prev").onclick = () => go(-1);
+document.getElementById("next").onclick = () => go(1);
+window.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, select, textarea, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") go(-1);
+  if (e.key === "ArrowRight") go(1);
+});
+
+loadData().then(render).catch((err) => {
+  document.body.insertAdjacentHTML("beforeend", `<pre style="position:fixed;top:0;left:0;background:#fee;z-index:99">${err}</pre>`);
+});
+</script>
+</body>
+</html>

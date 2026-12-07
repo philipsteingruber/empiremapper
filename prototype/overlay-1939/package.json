@@ -1,0 +1,16 @@
+{
+  "name": "prototype-overlay-1939",
+  "private": true,
+  "description": "PROTOTYPE, throwaway: 31 Aug 1939 Snapshot over a muted Modern Map",
+  "type": "module",
+  "scripts": {
+    "build-data": "node build-data.mjs",
+    "simplify": "mapshaper data/boundaries-raw.geojson -simplify 8% keep-shapes -o data/boundaries.geojson precision=0.0001",
+    "start": "serve -l 4310 ."
+  },
+  "devDependencies": {
+    "mapshaper": "latest",
+    "osmtogeojson": "latest",
+    "serve": "latest"
+  }
+}

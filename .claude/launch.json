@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "prototype-overlay-1939",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["-C", "prototype/overlay-1939", "start"],
+      "port": 4310
+    }
+  ]
+}
