@@ -17,6 +17,7 @@ export interface SnapshotFeatureProperties {
   nameEn: string;
   nameNative: string;
   wikidata: string;
+  /** English Wikipedia article title, or "" if the Country has none. */
   wikipedia: string;
   /**
    * Index into the fill palette, chosen at build time so that Countries which

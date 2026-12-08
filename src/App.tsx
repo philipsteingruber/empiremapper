@@ -1,7 +1,11 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useRef, useState } from "react";
+import { CountryCard } from "@/card/CountryCard";
+import { useCountryCard } from "@/card/useCountryCard";
+import { useStateWithRef } from "@/hooks/useStateWithRef";
 import { ModernMap } from "@/map/ModernMap";
 import { addSnapshot, setSnapshotOpacity } from "@/map/snapshotLayers";
+import { onSnapshotPointer } from "@/map/snapshotPointer";
 import { loadTimelineData } from "@/snapshot/loadTimelineData";
 import { SnapshotControls } from "@/snapshot/SnapshotControls";
 import { snapshotOn } from "@/snapshot/snapshotOn";
@@ -13,15 +17,19 @@ const TIMELINE_FILE = "wwii-europe.geojson";
 
 const INITIAL_OPACITY = 0.45;
 
+/** Touch screens have no hover, so cards open on tap only. */
+const CAN_HOVER = window.matchMedia("(hover: hover)").matches;
+
 export function App() {
   // The slider's change handler needs the map to repaint the Snapshot, but
   // the map is an imperative object rendering never reads, so a ref, not state.
   const mapRef = useRef<MapLibreMap | null>(null);
-  const [opacity, setOpacity] = useState(INITIAL_OPACITY);
   // The data arrives after the map loads, possibly after the slider moved;
-  // the ref hands that latest value to the async load without re-running it.
-  const opacityRef = useRef(INITIAL_OPACITY);
+  // the ref hands that latest value to the async load.
+  const [opacity, opacityRef, setOpacityValue] =
+    useStateWithRef(INITIAL_OPACITY);
   const [error, setError] = useState<string | null>(null);
+  const card = useCountryCard(CAN_HOVER);
 
   async function handleMapLoad(map: MapLibreMap, signal: AbortSignal) {
     mapRef.current = map;
@@ -31,6 +39,7 @@ export function App() {
         return;
       }
       addSnapshot(map, snapshotOn(data, SNAPSHOT_DATE), opacityRef.current);
+      onSnapshotPointer(map, { hover: card.hover, select: card.select });
     } catch (loadError) {
       if (signal.aborted) {
         return;
@@ -41,8 +50,7 @@ export function App() {
   }
 
   function handleOpacityChange(value: number) {
-    setOpacity(value);
-    opacityRef.current = value;
+    setOpacityValue(value);
     if (mapRef.current) {
       setSnapshotOpacity(mapRef.current, value);
     }
@@ -50,12 +58,25 @@ export function App() {
 
   return (
     <ModernMap onLoad={handleMapLoad}>
-      <SnapshotControls
-        dateLabel={SNAPSHOT_DATE_LABEL}
-        opacity={opacity}
-        onOpacityChange={handleOpacityChange}
-        error={error}
-      />
+      {/* The card stacks directly above the panel, so it never covers the legend. */}
+      <div className="absolute bottom-3 left-3 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col gap-2">
+        {card.country && (
+          <CountryCard
+            country={card.country}
+            summary={card.summary}
+            onClose={() => card.select(null)}
+          />
+        )}
+        <SnapshotControls
+          dateLabel={SNAPSHOT_DATE_LABEL}
+          opacity={opacity}
+          onOpacityChange={handleOpacityChange}
+          canHover={CAN_HOVER}
+          hoverCards={card.hoverCards}
+          onHoverCardsChange={card.setHoverCards}
+          error={error}
+        />
+      </div>
     </ModernMap>
   );
 }

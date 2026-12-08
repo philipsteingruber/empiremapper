@@ -14,6 +14,7 @@ import type {
   UncolouredFeature,
 } from "../src/snapshot/snapshotFeature.ts";
 import { assignFillColors } from "./assignFillColors.ts";
+import { englishWikipediaTitle } from "./englishWikipediaTitle.ts";
 import { datesOf, toCountryFeature } from "./toCountryFeature.ts";
 
 const OVERPASS_URL =
@@ -30,6 +31,14 @@ const BBOX = "25,-25,72,60";
  * while prototyping. Kept here rather than fixed upstream (out of scope).
  */
 const NOT_COUNTRIES = new Set([2694422, 2694430]);
+
+const WIKIDATA_API_URL = "https://www.wikidata.org/w/api.php";
+
+/** Wikidata answers at most 50 ids per wbgetentities request. */
+const WIKIDATA_BATCH_SIZE = 50;
+
+/** Wikimedia asks automated clients to identify themselves. */
+const USER_AGENT = "empiremapper-build/0.1 (static map data build)";
 
 const OUTPUT = new URL("./.cache/wwii-europe-raw.geojson", import.meta.url);
 
@@ -95,9 +104,65 @@ async function countries(ids: number[]): Promise<UncolouredFeature[]> {
     .filter((feature): feature is UncolouredFeature => feature !== null);
 }
 
+interface WikidataEntities {
+  entities: Record<string, { sitelinks?: { enwiki?: { title: string } } }>;
+}
+
+/** English Wikipedia titles by Wikidata id, for the ids that have one. */
+async function enwikiSitelinks(ids: string[]): Promise<Map<string, string>> {
+  const titles = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += WIKIDATA_BATCH_SIZE) {
+    const batch = ids.slice(i, i + WIKIDATA_BATCH_SIZE);
+    const params = new URLSearchParams({
+      action: "wbgetentities",
+      ids: batch.join("|"),
+      props: "sitelinks",
+      sitefilter: "enwiki",
+      format: "json",
+    });
+    const response = await fetch(`${WIKIDATA_API_URL}?${params}`, {
+      headers: { "User-Agent": USER_AGENT },
+    });
+    if (!response.ok) {
+      throw new Error(`Wikidata answered ${response.status}`);
+    }
+    const { entities } = (await response.json()) as WikidataEntities;
+    for (const [id, entity] of Object.entries(entities)) {
+      const title = entity.sitelinks?.enwiki?.title;
+      if (title) {
+        titles.set(id, title);
+      }
+    }
+  }
+  return titles;
+}
+
+/**
+ * Replaces each feature's raw OHM wikipedia tag, often in the Country's own
+ * language, with its English Wikipedia title, so the card makes one request.
+ */
+async function withEnglishTitles(
+  features: UncolouredFeature[],
+): Promise<UncolouredFeature[]> {
+  const ids = [
+    ...new Set(features.map((feature) => feature.properties.wikidata)),
+  ].filter((id) => /^Q\d+$/.test(id));
+  console.log(
+    `Looking up English Wikipedia titles for ${ids.length} Wikidata ids...`,
+  );
+  const sitelinks = await enwikiSitelinks(ids);
+  return features.map((feature) => ({
+    ...feature,
+    properties: {
+      ...feature.properties,
+      wikipedia: englishWikipediaTitle(feature.properties, sitelinks),
+    },
+  }));
+}
+
 async function main() {
   const features = assignFillColors(
-    await countries(await countryIdsInRange()),
+    await withEnglishTitles(await countries(await countryIdsInRange())),
     SNAPSHOT_FILL_PALETTE.length,
   );
   const data: TimelineData = { type: "FeatureCollection", features };

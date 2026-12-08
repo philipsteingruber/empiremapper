@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import { COUNTRY_BORDER_COLOR } from "@/map/muteModernMap";
 import {
   SNAPSHOT_BORDER_COLOR,
@@ -21,6 +22,11 @@ interface SnapshotControlsProps {
   dateLabel: string;
   opacity: number;
   onOpacityChange: (opacity: number) => void;
+  /** Whether this device has a hovering pointer at all. */
+  canHover: boolean;
+  /** Cards follow hover when true; otherwise only clicks open them. */
+  hoverCards: boolean;
+  onHoverCardsChange: (enabled: boolean) => void;
   error: string | null;
 }
 
@@ -37,15 +43,15 @@ export function SnapshotControls({
   dateLabel,
   opacity,
   onOpacityChange,
+  canHover,
+  hoverCards,
+  onHoverCardsChange,
   error,
 }: SnapshotControlsProps) {
   const [legendOpen, setLegendOpen] = useState(legendStartsOpen);
 
   return (
-    <Card
-      size="sm"
-      className="absolute top-3 left-3 w-[min(20rem,calc(100vw-1.5rem))] gap-3"
-    >
+    <Card size="sm" className="gap-3">
       <CardHeader>
         <CardTitle>{dateLabel}</CardTitle>
       </CardHeader>
@@ -69,6 +75,12 @@ export function SnapshotControls({
             }
           />
         </Label>
+        {canHover && (
+          <Label className="justify-between font-normal">
+            Show cards on hover
+            <Switch checked={hoverCards} onCheckedChange={onHoverCardsChange} />
+          </Label>
+        )}
         <Collapsible open={legendOpen} onOpenChange={setLegendOpen}>
           <CollapsibleTrigger className="flex w-full items-center justify-between font-medium">
             Legend
