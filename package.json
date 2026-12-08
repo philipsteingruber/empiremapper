@@ -13,7 +13,8 @@
     "typecheck": "tsc -b",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "build-data": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/build-wwii-europe.ts && mapshaper scripts/.cache/wwii-europe-raw.geojson -clip bbox=-25,25,60,72 -simplify 8% keep-shapes -o public/data/wwii-europe.geojson precision=0.001"
+    "build-data": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/build-wwii-europe.ts && mapshaper scripts/.cache/wwii-europe-raw.geojson -clip bbox=-25,25,60,72 -simplify 8% keep-shapes -o public/data/wwii-europe.geojson precision=0.001",
+    "prepare": "husky"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -36,6 +37,8 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
     "mapshaper": "^0.8.21",
     "osmtogeojson": "3.0.0-beta.5",
     "oxlint": "^1.94.0",
@@ -43,5 +46,9 @@
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": "oxlint --fix --deny-warnings",
+    "*": "prettier --write --ignore-unknown"
   }
 }
