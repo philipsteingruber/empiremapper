@@ -4,3 +4,8 @@ dist/
 *.local
 *.log
 scripts/.cache/
+
+# Local secrets (ADR 0004)
+.env
+.env.*
+!.env.example
