@@ -16,7 +16,7 @@ const MONTHS = [
 ];
 
 /** Only as precise as OHM tagged it: "1918", "Jun 1940" or "2 Sep 1939". */
-function formatDate(date: string): string {
+export function formatDate(date: string): string {
   const [year, month, day] = date.trim().split("-");
   const parts = [year];
   if (month) {

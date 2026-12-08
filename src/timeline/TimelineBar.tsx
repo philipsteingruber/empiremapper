@@ -1,0 +1,95 @@
+import { formatDate } from "@/card/formatValidity";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type { Timeline } from "./timeline";
+
+interface TimelineBarProps {
+  timelines: Timeline[];
+  timeline: Timeline;
+  onTimelineChange: (timeline: Timeline) => void;
+  /** The date of the Snapshot on show. */
+  date: string;
+  onDateChange: (date: string) => void;
+}
+
+/**
+ * The top bar: which Timeline is open, and its Breakpoints as a scrollable
+ * row of chips, one of which is the Snapshot on show.
+ */
+export function TimelineBar({
+  timelines,
+  timeline,
+  onTimelineChange,
+  date,
+  onDateChange,
+}: TimelineBarProps) {
+  return (
+    // The bar spans the map's width, so only its controls take the pointer;
+    // the gaps around them still drag the map. Right margin clears the
+    // attribution button.
+    <div className="pointer-events-none absolute inset-x-3 top-3 mr-9 flex flex-col items-start gap-2">
+      <Select
+        value={timeline.id}
+        items={timelines.map(({ id, name }) => ({ value: id, label: name }))}
+        onValueChange={(id) => {
+          const chosen = timelines.find((entry) => entry.id === id);
+          if (chosen) {
+            onTimelineChange(chosen);
+          }
+        }}
+      >
+        <SelectTrigger
+          aria-label="Timeline"
+          className="pointer-events-auto bg-background font-medium shadow-sm"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false} align="start">
+          {timelines.map(({ id, name }) => (
+            <SelectItem key={id} value={id}>
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <ScrollArea className="pointer-events-auto max-w-full rounded-lg bg-background shadow-sm">
+        <ToggleGroup
+          aria-label="Breakpoints"
+          variant="outline"
+          spacing={1}
+          className="p-1"
+          value={[date]}
+          onValueChange={(value: string[]) => {
+            // Tapping the chip on show would empty the group; keep it on.
+            const [chosen] = value;
+            if (chosen) {
+              onDateChange(chosen);
+            }
+          }}
+        >
+          {timeline.breakpoints.map((breakpoint) => (
+            <ToggleGroupItem
+              key={breakpoint.date}
+              value={breakpoint.date}
+              className="h-auto flex-col items-start gap-0 py-1 text-left data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:hover:bg-primary/90"
+            >
+              <span>{formatDate(breakpoint.date)}</span>
+              <span className="text-xs font-normal opacity-75">
+                {/* A non-breaking space keeps unlabelled chips the same height. */}
+                {breakpoint.label ?? " "}
+              </span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <ScrollBar orientation="horizontal" />
+      </ScrollArea>
+    </div>
+  );
+}
