@@ -61,3 +61,8 @@ export function isValidDuring(feature: Dated, range: DateRange): boolean {
   }
   return first < start && start <= last && isValidOn(feature, feature.start);
 }
+
+/** Whether `a` starts after `b`; an unreadable start counts as earliest. */
+export function startsLater(a: Dated, b: Dated): boolean {
+  return (dayNumber(a.start) ?? -Infinity) > (dayNumber(b.start) ?? -Infinity);
+}
