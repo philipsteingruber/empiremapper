@@ -231,13 +231,17 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
         ?.breakpoints ?? [])
     : [];
 
-  /** The Snapshot at the Breakpoint with this label; the file passed its checks above. */
-  function snapshotAt(label: string) {
+  function dateAt(label: string) {
     const breakpoint = breakpoints.find((entry) => entry.label === label);
     if (!breakpoint) {
       throw new Error(`No WWII Europe Breakpoint labelled "${label}"`);
     }
-    return snapshotOn(data as TimelineData, breakpoint.date);
+    return breakpoint.date;
+  }
+
+  /** The Snapshot at the Breakpoint with this label; the file passed its checks above. */
+  function snapshotAt(label: string) {
+    return snapshotOn(data as TimelineData, dateAt(label));
   }
 
   function countriesAt(label: string): string[] {
@@ -286,11 +290,9 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
 
   /** The Historical Names Place Search lists on the eve of war, best first. */
   function searchOnEveOfWar(query: string): string[] {
-    return searchPlaces(
-      data as TimelineData,
-      snapshotAt("Eve of war"),
-      query,
-    ).map(({ place }) => place.historicalName);
+    return searchPlaces(data as TimelineData, dateAt("Eve of war"), query).map(
+      ({ place }) => place.historicalName,
+    );
   }
 
   it.each(["Lemberg", "Lwów", "lwow", "Lviv"])(

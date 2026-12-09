@@ -7,16 +7,15 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
-import type { PlaceProperties } from "@/snapshot/snapshotFeature";
 import type { PlaceResult } from "./searchPlaces";
 
 /** Enough to pick from; a single letter would otherwise list hundreds. */
 const MAX_RESULTS = 20;
 
 interface PlaceSearchProps {
-  /** Searches the places on the Snapshot on show. */
-  search: (query: string) => PlaceResult[];
-  onChoose: (place: PlaceProperties) => void;
+  /** Searches the places on the Snapshot on show; null while they load. */
+  search: ((query: string) => PlaceResult[]) | null;
+  onChoose: (result: PlaceResult) => void;
 }
 
 /**
@@ -26,7 +25,7 @@ interface PlaceSearchProps {
  */
 export function PlaceSearch({ search, onChoose }: PlaceSearchProps) {
   const [query, setQuery] = useState("");
-  const results = search(query).slice(0, MAX_RESULTS);
+  const results = search ? search(query).slice(0, MAX_RESULTS) : [];
 
   return (
     <Combobox<PlaceResult>
@@ -38,7 +37,7 @@ export function PlaceSearch({ search, onChoose }: PlaceSearchProps) {
       value={null}
       onValueChange={(result) => {
         if (result) {
-          onChoose(result.place);
+          onChoose(result);
         }
       }}
       itemToStringLabel={(result) => result.place.historicalName}
@@ -46,7 +45,8 @@ export function PlaceSearch({ search, onChoose }: PlaceSearchProps) {
     >
       <ComboboxInput
         aria-label="Search places"
-        placeholder="Search places"
+        placeholder={search ? "Search places" : "Loading places…"}
+        disabled={!search}
         showTrigger={false}
         className="pointer-events-auto w-56 bg-background shadow-sm"
       />

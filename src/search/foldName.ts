@@ -15,6 +15,11 @@ const SPELLED_OUT: Record<string, string> = {
   þ: "th",
 };
 
+const SPELLED_OUT_LETTER = new RegExp(
+  `[${Object.keys(SPELLED_OUT).join("")}]`,
+  "g",
+);
+
 /**
  * A name reduced to what Place Search compares: lower case, without accents,
  * so "lwow" finds Lwów and "lodz" finds Łódź.
@@ -24,5 +29,5 @@ export function foldName(name: string): string {
     .toLowerCase()
     .normalize("NFD")
     .replace(/\p{Mark}/gu, "")
-    .replace(/[łøđðıßæœþ]/g, (letter) => SPELLED_OUT[letter] ?? letter);
+    .replace(SPELLED_OUT_LETTER, (letter) => SPELLED_OUT[letter] ?? letter);
 }

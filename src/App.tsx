@@ -63,9 +63,8 @@ function TimelineFileProblem({ message }: { message: string }) {
 
 function TimelineMap({ timelines }: { timelines: Timeline[] }) {
   // The handlers below repaint the map, an imperative object rendering never
-  // reads, so it and the loaded data live in refs, not state.
+  // reads, so it lives in a ref, not state.
   const mapRef = useRef<MapLibreMap | null>(null);
-  const dataRef = useRef<TimelineData | null>(null);
   // Aborts when the map is torn down; every data load stops with it.
   const teardownRef = useRef<AbortSignal | null>(null);
   // The load for the open Timeline, cancelled if another is opened first.
@@ -82,6 +81,8 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
   );
   const [opacity, opacityRef, setOpacityValue] =
     useStateWithRef(INITIAL_OPACITY);
+  // Place Search renders from the loaded data; the map handlers read the ref.
+  const [data, dataRef, setData] = useStateWithRef<TimelineData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const card = useMapCard(CAN_HOVER);
 
@@ -130,12 +131,12 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
     loadRef.current = load;
     const signal = AbortSignal.any([teardown, load.signal]);
     try {
-      const data = await loadTimelineData(next.dataFile, signal);
+      const loaded = await loadTimelineData(next.dataFile, signal);
       if (signal.aborted) {
         return;
       }
-      dataRef.current = data;
-      drawSnapshot(map, snapshotOn(data, dateRef.current));
+      setData(loaded);
+      drawSnapshot(map, snapshotOn(loaded, dateRef.current));
     } catch (loadError) {
       if (signal.aborted) {
         return;
@@ -182,30 +183,22 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
     }
   }
 
-  /** Place Search over the Snapshot on show; nothing while the data loads. */
-  function searchPlacesNow(query: string): PlaceResult[] {
-    const data = dataRef.current;
-    return data ? searchPlaces(data, snapshotOn(data, date), query) : [];
-  }
+  /** Place Search over the Snapshot on show, once the data has loaded. */
+  const searchSnapshotPlaces = data
+    ? (query: string) => searchPlaces(data, date, query)
+    : null;
 
   /**
    * Flies to a place found by Place Search and opens its card. The date
    * never changes; the map zooms in far enough for the place to be drawn.
    */
-  function handlePlaceChosen(place: PlaceProperties) {
+  function handlePlaceChosen({ place, at }: PlaceResult) {
     const map = mapRef.current;
-    const data = dataRef.current;
-    const feature = data
-      ? snapshotOn(data, dateRef.current)
-          .features.filter(isPlace)
-          .find(({ properties }) => properties.id === place.id)
-      : undefined;
-    if (!map || !feature) {
+    if (!map) {
       return;
     }
-    const [lng, lat] = feature.geometry.coordinates;
     map.flyTo({
-      center: [lng, lat],
+      center: at,
       zoom: Math.max(map.getZoom(), placeMinZoom(place)),
     });
     card.select(place);
@@ -217,7 +210,7 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
     setDateValue(openingDate(next));
     setError(null);
     card.select(null);
-    dataRef.current = null;
+    setData(null);
     const map = mapRef.current;
     if (map) {
       map.jumpTo(next.homeView);
@@ -241,9 +234,15 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
         onTimelineChange={handleTimelineChange}
         date={date}
         onDateChange={handleDateChange}
-      >
-        <PlaceSearch search={searchPlacesNow} onChoose={handlePlaceChosen} />
-      </TimelineBar>
+        search={
+          // A new Timeline starts with an empty search box.
+          <PlaceSearch
+            key={timeline.id}
+            search={searchSnapshotPlaces}
+            onChoose={handlePlaceChosen}
+          />
+        }
+      />
       {/* The card stacks directly above the panel, so it never covers the legend. */}
       <div className="absolute bottom-3 left-3 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col gap-2">
         {card.subject?.kind === "country" && (

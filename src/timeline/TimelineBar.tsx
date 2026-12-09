@@ -20,15 +20,15 @@ interface TimelineBarProps {
   /** The date of the Snapshot on show. */
   date: IsoDate;
   onDateChange: (date: IsoDate) => void;
-  /** Shown beside the Timeline picker, such as Place Search. */
-  children?: ReactNode;
+  /** Place Search, shown beside the Timeline picker. */
+  search: ReactNode;
 }
 
 /**
  * The top bar: which Timeline is open, a time slider for any date in it
  * (desktop only), and its Breakpoints as a scrollable row of chips. The chip
- * for the Snapshot on show is pressed; between Breakpoints none is. Anything
- * passed as children sits beside the Timeline picker.
+ * for the Snapshot on show is pressed; between Breakpoints none is. Place Search
+ * sits beside the Timeline picker.
  */
 export function TimelineBar({
   timelines,
@@ -36,7 +36,7 @@ export function TimelineBar({
   onTimelineChange,
   date,
   onDateChange,
-  children,
+  search,
 }: TimelineBarProps) {
   return (
     // The bar spans the map's width, so only its controls take the pointer;
@@ -69,7 +69,7 @@ export function TimelineBar({
             ))}
           </SelectContent>
         </Select>
-        {children}
+        {search}
       </div>
       <TimeSlider timeline={timeline} date={date} onDateChange={onDateChange} />
       <ScrollArea className="pointer-events-auto max-w-full rounded-lg bg-background shadow-sm">
