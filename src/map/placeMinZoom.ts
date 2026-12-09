@@ -14,6 +14,13 @@ const POPULATION_BANDS = [
 ];
 const SMALLEST_MIN_ZOOM = 7;
 
+/** Every zoom at which places first show, from the first to the last. */
+export const PLACE_ZOOMS = [
+  CAPITAL_MIN_ZOOM,
+  ...POPULATION_BANDS.map(({ minZoom }) => minZoom),
+  SMALLEST_MIN_ZOOM,
+];
+
 /**
  * The zoom at which a place's label first shows: capitals and large cities
  * when zoomed out, more places as the reader zooms in.

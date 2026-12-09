@@ -90,25 +90,27 @@ function ownAlternateNames(node: OhmNode): string[] {
 }
 
 /**
- * Every name a version's place is known by, besides its Historical and
- * Modern Name: its own Alternate Names first, then the names of its versions
- * from other periods.
+ * A version's names: its Historical Name, its own Alternate Names, and the
+ * names of the place's other versions, each name listed once only.
  */
-function alternateNames(
-  node: OhmNode,
-  versions: OhmNode[],
-  modernName: string,
-): string[] {
-  const others = versions.filter((version) => version !== node);
-  const names = [
-    ...ownAlternateNames(node),
-    ...others.flatMap((version) => [
-      readableName(version.tags),
-      ...ownAlternateNames(version),
-    ]),
-  ];
-  const shown = new Set([readableName(node.tags), modernName]);
-  return [...new Set(names)].filter((name) => !shown.has(name));
+function namesOf(node: OhmNode, versions: OhmNode[], modernName: string) {
+  const historicalName = readableName(node.tags);
+  const shown = new Set([historicalName, modernName]);
+  const alternateNames = [...new Set(ownAlternateNames(node))].filter(
+    (name) => !shown.has(name),
+  );
+  const known = new Set([...shown, ...alternateNames]);
+  const otherPeriodNames = [
+    ...new Set(
+      versions
+        .filter((version) => version !== node)
+        .flatMap((version) => [
+          readableName(version.tags),
+          ...ownAlternateNames(version),
+        ]),
+    ),
+  ].filter((name) => !known.has(name));
+  return { historicalName, alternateNames, otherPeriodNames };
 }
 
 /**
@@ -170,9 +172,8 @@ export function toPlaceFeatures(
           kind: "place",
           ...datesOf(node.tags),
           placeId,
-          historicalName: readableName(node.tags),
+          ...namesOf(node, versions, modernName),
           modernName,
-          alternateNames: alternateNames(node, versions, modernName),
           population: ohmPopulation(node) || wikidataPopulation,
           capital: isCountryCapital(node),
         },

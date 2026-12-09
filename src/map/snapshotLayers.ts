@@ -234,8 +234,7 @@ export function addSnapshot(
     filter: FROM_MIN_ZOOM,
     layout: {
       "text-field": ["get", "label"],
-      // Upright, unlike the italic Country labels, as on period maps.
-      "text-font": ["Noto Sans Regular"],
+      "text-font": ["Noto Sans Italic"],
       "text-size": ["interpolate", ["linear"], ["zoom"], 3, 10, 8, 13],
       "text-variable-anchor": ["left", "right", "top", "bottom"],
       "text-radial-offset": 0.5,

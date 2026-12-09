@@ -46,10 +46,16 @@ export interface PlaceProperties {
   /** The name the place has today, such as Wrocław, or "" if unknown. */
   modernName: string;
   /**
-   * Every other name the place is known by, from any period: Lemberg and
-   * Lviv for Lwów. Never repeats the Historical or Modern Name.
+   * Other names the place was known by on this version's dates, such as the
+   * German Lemberg for Lwów. Never repeats the Historical or Modern Name.
    */
   alternateNames: string[];
+  /**
+   * Names the place had in other periods, from its other versions, such as
+   * Lemberg for Lwów before 1918. Shown only on the place's card. Never
+   * repeats the Historical, Modern or an Alternate Name.
+   */
+  otherPeriodNames: string[];
   /** Inhabitants, or 0 when no source gives a number. */
   population: number;
   /** Whether it is a Country's capital on this version's dates. */
@@ -59,6 +65,9 @@ export interface PlaceProperties {
 export type PlaceFeature = Feature<Point, PlaceProperties>;
 
 export type SnapshotFeature = CountryFeature | PlaceFeature;
+
+/** What a card can show: a Country or a place on the Snapshot. */
+export type MapSubject = CountryProperties | PlaceProperties;
 
 /** A Country feature before the build has chosen its fill colour. */
 export type UncolouredFeature = Feature<

@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { isRenamed } from "@/snapshot/placeLabel";
 import type { PlaceProperties } from "@/snapshot/snapshotFeature";
 import { formatValidity } from "./formatValidity";
 
@@ -18,11 +19,10 @@ interface PlaceCardProps {
 
 /**
  * Every name a place has had: its Historical Name on the Snapshot's date,
- * its Modern Name, and the Alternate Names from any period.
+ * its Modern Name, its Alternate Names then, and its names in other periods.
  */
 export function PlaceCard({ place, onClose }: PlaceCardProps) {
-  const renamed =
-    place.modernName !== "" && place.modernName !== place.historicalName;
+  const renamed = isRenamed(place);
 
   return (
     <Card size="sm" className="max-h-[40dvh] gap-2 overflow-y-auto">
@@ -43,12 +43,25 @@ export function PlaceCard({ place, onClose }: PlaceCardProps) {
           </Button>
         </CardAction>
       </CardHeader>
-      {place.alternateNames.length > 0 && (
-        <CardContent className="text-sm">
-          <p className="text-muted-foreground">Also known as</p>
-          <p>{place.alternateNames.join(" · ")}</p>
+      {(place.alternateNames.length > 0 ||
+        place.otherPeriodNames.length > 0) && (
+        <CardContent className="space-y-2 text-sm">
+          <NameList title="Also known as" names={place.alternateNames} />
+          <NameList title="In other periods" names={place.otherPeriodNames} />
         </CardContent>
       )}
     </Card>
+  );
+}
+
+function NameList({ title, names }: { title: string; names: string[] }) {
+  if (names.length === 0) {
+    return null;
+  }
+  return (
+    <div>
+      <p className="text-muted-foreground">{title}</p>
+      <p>{names.join(" · ")}</p>
+    </div>
   );
 }

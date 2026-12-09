@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import raw from "../../public/data/wwii-europe.geojson?raw";
 import { TIMELINES } from "@/timeline/timelines";
 import { SNAPSHOT_FILL_PALETTE } from "./fillPalette.ts";
-import { placeMinZoom } from "@/map/placeMinZoom";
+import { PLACE_ZOOMS, placeMinZoom } from "@/map/placeMinZoom";
 import { placeLabel } from "./placeLabel.ts";
 import {
   isCountry,
@@ -185,17 +185,29 @@ describe("the WWII Europe Timeline data file", () => {
     ).toEqual([]);
   });
 
+  /** Whether a property is a list of non-empty names. */
+  function isNameList(names: unknown): boolean {
+    return (
+      Array.isArray(names) &&
+      names.every((name) => typeof name === "string" && name !== "")
+    );
+  }
+
   it("lists every place's Alternate Names as an array of names", () => {
     expect(
       offenders(
-        (feature) => {
-          const names = feature.properties?.alternateNames;
-          return (
-            Array.isArray(names) &&
-            names.every((name) => typeof name === "string" && name !== "")
-          );
-        },
+        (feature) => isNameList(feature.properties?.alternateNames),
         (feature) => feature.properties?.alternateNames,
+        places,
+      ),
+    ).toEqual([]);
+  });
+
+  it("lists every place's names from other periods as an array of names", () => {
+    expect(
+      offenders(
+        (feature) => isNameList(feature.properties?.otherPeriodNames),
+        (feature) => feature.properties?.otherPeriodNames,
         places,
       ),
     ).toEqual([]);
@@ -218,24 +230,23 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
         ?.breakpoints ?? [])
     : [];
 
-  /** The Countries on the Breakpoint with this label; the file passed its checks above. */
-  function countriesAt(label: string): string[] {
+  /** The Snapshot at the Breakpoint with this label; the file passed its checks above. */
+  function snapshotAt(label: string) {
     const breakpoint = breakpoints.find((entry) => entry.label === label);
     if (!breakpoint) {
       throw new Error(`No WWII Europe Breakpoint labelled "${label}"`);
     }
-    return snapshotOn(data as TimelineData, breakpoint.date)
+    return snapshotOn(data as TimelineData, breakpoint.date);
+  }
+
+  function countriesAt(label: string): string[] {
+    return snapshotAt(label)
       .features.filter(isCountry)
       .map(({ properties }) => properties.nameEn);
   }
 
-  /** The places on the Breakpoint with this label. */
   function placesAt(label: string): PlaceProperties[] {
-    const breakpoint = breakpoints.find((entry) => entry.label === label);
-    if (!breakpoint) {
-      throw new Error(`No WWII Europe Breakpoint labelled "${label}"`);
-    }
-    return snapshotOn(data as TimelineData, breakpoint.date)
+    return snapshotAt(label)
       .features.filter(isPlace)
       .map(({ properties }) => properties);
   }
@@ -268,18 +279,14 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
     expect(lwowOnEveOfWar().modernName).toBe("Lviv");
   });
 
-  it("lists Lemberg among Lwów's Alternate Names", () => {
-    expect(lwowOnEveOfWar().alternateNames).toContain("Lemberg");
+  it("lists Lemberg among Lwów's names from other periods", () => {
+    expect(lwowOnEveOfWar().otherPeriodNames).toContain("Lemberg");
   });
 
-  it("shows more places at each zoom from 4 to 7 on the eve of war", () => {
-    const minZooms = placesAt("Eve of war").map(placeMinZoom);
-    const shownAt = [4, 5, 6, 7].map(
-      (zoom) => minZooms.filter((minZoom) => minZoom <= zoom).length,
-    );
+  it("brings in new places at every place zoom level on the eve of war", () => {
+    const minZooms = new Set(placesAt("Eve of war").map(placeMinZoom));
 
-    const growth = shownAt.slice(1).map((count, i) => count - shownAt[i]);
-    expect(growth.every((added) => added > 0)).toBe(true);
+    expect(PLACE_ZOOMS.filter((zoom) => !minZooms.has(zoom))).toEqual([]);
   });
 
   it("shows Poland on the eve of war", () => {

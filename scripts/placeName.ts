@@ -1,10 +1,10 @@
 /** OHM tags of a place node. */
-export type PlaceTags = Record<string, string | undefined>;
+type PlaceTags = Record<string, string | undefined>;
 
 /** Letters outside Latin script; digits, spaces and punctuation are neutral. */
 const NON_LATIN_LETTER = /(?![\p{Script=Latin}])\p{L}/u;
 
-export function isLatinScript(text: string): boolean {
+function isLatinScript(text: string): boolean {
   return !NON_LATIN_LETTER.test(text);
 }
 

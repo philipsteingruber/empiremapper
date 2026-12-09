@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
 import type {
   CountryProperties,
+  MapSubject,
   PlaceProperties,
 } from "@/snapshot/snapshotFeature";
 import {
@@ -8,9 +9,6 @@ import {
   PLACE_LABEL_LAYER,
   SNAPSHOT_FILL_LAYER,
 } from "./snapshotLayers";
-
-/** What a card can show: a Country or a place on the Snapshot. */
-export type MapSubject = CountryProperties | PlaceProperties;
 
 interface SnapshotPointerHandlers {
   /** The pointer moved; `subject` is what it is over now, or null for none. */

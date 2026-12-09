@@ -23,24 +23,63 @@ const WROCLAW: OhmNode = {
   tags: { place: "city", name: "Wrocław", start_date: "1946" },
 };
 
+const LWOW: OhmNode = {
+  id: 2104255714,
+  lat: 49.8424,
+  lon: 24.0311,
+  tags: {
+    place: "city",
+    name: "Lwów",
+    start_date: "1918-11-14",
+    end_date: "1939-12-04",
+  },
+};
+
+/** Lwów's version from before 1918, outside the Timeline. */
+const LEMBERG: OhmNode = {
+  ...LWOW,
+  id: 2104255715,
+  tags: {
+    place: "city",
+    name: "Lemberg",
+    "name:pl": "Lwów",
+    start_date: "1772-09-22",
+    end_date: "1918-11-14",
+  },
+};
+
 function placesOf(nodes: OhmNode[]) {
   return toPlaceFeatures(nodes, WWII_EUROPE, NO_POPULATIONS);
 }
 
 describe("toPlaceFeatures", () => {
-  it("turns a city version valid in the Timeline into a place at its location, named by its Historical Name", () => {
+  it("puts a city version valid in the Timeline at its node's location", () => {
     const [breslau] = placesOf([BRESLAU]);
 
     expect(breslau.geometry).toEqual({
       type: "Point",
       coordinates: [17.033, 51.109],
     });
+  });
+
+  it("names the place by the version's Historical Name", () => {
+    const [breslau] = placesOf([BRESLAU]);
+
+    expect(breslau.properties.historicalName).toBe("Breslau");
+  });
+
+  it("dates the place with the version's own OHM dates", () => {
+    const [breslau] = placesOf([BRESLAU]);
+
+    expect(breslau.properties).toMatchObject({ start: "1842", end: "1945" });
+  });
+
+  it("identifies the place feature by the version's OHM node id", () => {
+    const [breslau] = placesOf([BRESLAU]);
+
     expect(breslau.properties).toMatchObject({
       id: 2093449439,
       kind: "place",
-      start: "1842",
-      end: "1945",
-      historicalName: "Breslau",
     });
   });
 
@@ -93,61 +132,60 @@ describe("toPlaceFeatures", () => {
     expect(breslau.properties.placeId).toBe(wroclaw.properties.placeId);
   });
 
-  it("lists the version's German, English, alternative and old names as Alternate Names, splitting semicolon lists", () => {
-    const lwow: OhmNode = {
-      id: 2104255714,
-      lat: 49.8424,
-      lon: 24.0311,
+  it("takes Alternate Names from the version's German, English, alternative or old name tags", () => {
+    const named = {
+      ...LWOW,
       tags: {
-        place: "city",
-        name: "Lwów",
+        ...LWOW.tags,
         "name:en": "Lviv",
         "name:de": "Lwiw",
-        alt_name: "Leopolis;Lvov",
+        alt_name: "Leopolis",
         old_name: "Lemberg",
-        start_date: "1918-11-14",
-        end_date: "1939-12-04",
       },
     };
 
-    const [place] = placesOf([lwow]);
+    const [place] = placesOf([named]);
 
     expect(place.properties.alternateNames).toEqual([
       "Lwiw",
       "Lviv",
       "Leopolis",
-      "Lvov",
       "Lemberg",
     ]);
   });
 
-  it("adds the names of the place's versions from other periods as Alternate Names", () => {
-    const lwow: OhmNode = {
-      id: 2104255714,
-      lat: 49.8424,
-      lon: 24.0311,
-      tags: {
-        place: "city",
-        name: "Lwów",
-        start_date: "1918-11-14",
-        end_date: "1939-12-04",
-      },
-    };
-    const lemberg: OhmNode = {
-      ...lwow,
-      id: 2104255715,
-      tags: {
-        place: "city",
-        name: "Lemberg",
-        "name:pl": "Lwów",
-        start_date: "1772-09-22",
-        end_date: "1918-11-14",
-      },
+  it("splits a semicolon list of names into separate Alternate Names", () => {
+    const listed = {
+      ...LWOW,
+      tags: { ...LWOW.tags, alt_name: "Leopolis;Lvov" },
     };
 
-    const [place] = placesOf([lwow, lemberg]);
+    const [place] = placesOf([listed]);
 
-    expect(place.properties.alternateNames).toEqual(["Lemberg"]);
+    expect(place.properties.alternateNames).toEqual(["Leopolis", "Lvov"]);
+  });
+
+  it("lists the names of the place's versions from other periods as its names from other periods", () => {
+    const [place] = placesOf([LWOW, LEMBERG]);
+
+    expect(place.properties.otherPeriodNames).toEqual(["Lemberg"]);
+  });
+
+  it("keeps names from other periods out of the Alternate Names", () => {
+    const [place] = placesOf([LWOW, LEMBERG]);
+
+    expect(place.properties.alternateNames).toEqual([]);
+  });
+
+  it("leaves a name out of its names from other periods when it is already an Alternate Name", () => {
+    const lwowAlsoLemberg = {
+      ...LWOW,
+      tags: { ...LWOW.tags, "name:de": "Lemberg" },
+    };
+
+    const [place] = placesOf([lwowAlsoLemberg, LEMBERG]);
+
+    expect(place.properties.otherPeriodNames).toEqual([]);
   });
 
   it("keeps a native name in another script as an Alternate Name when the label romanises it", () => {
@@ -202,7 +240,7 @@ describe("toPlaceFeatures", () => {
     expect(breslau.properties.population).toBe(674132);
   });
 
-  it("marks a version tagged as a Country's capital, but not a regional one", () => {
+  it("marks a version tagged as a Country's capital as a capital", () => {
     const warszawa: OhmNode = {
       id: 2104242295,
       lat: 52.2494,
@@ -215,18 +253,20 @@ describe("toPlaceFeatures", () => {
         end_date: "1939-10-06",
       },
     };
+
+    const [place] = placesOf([warszawa]);
+
+    expect(place.properties.capital).toBe(true);
+  });
+
+  it("does not mark a regional capital as a capital", () => {
     const regionalBreslau = {
       ...BRESLAU,
       tags: { ...BRESLAU.tags, capital: "4" },
     };
 
-    const capitals = placesOf([warszawa, regionalBreslau]).map(
-      ({ properties }) => [properties.historicalName, properties.capital],
-    );
+    const [place] = placesOf([regionalBreslau]);
 
-    expect(capitals).toEqual([
-      ["Warszawa", true],
-      ["Breslau", false],
-    ]);
+    expect(place.properties.capital).toBe(false);
   });
 });

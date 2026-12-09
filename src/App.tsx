@@ -15,10 +15,11 @@ import {
   replaceSnapshot,
   setSnapshotOpacity,
 } from "@/map/snapshotLayers";
-import { type MapSubject, onSnapshotPointer } from "@/map/snapshotPointer";
+import { onSnapshotPointer } from "@/map/snapshotPointer";
 import { loadTimelineData } from "@/snapshot/loadTimelineData";
 import {
   isPlace,
+  type MapSubject,
   type PlaceProperties,
   type Snapshot,
   type TimelineData,

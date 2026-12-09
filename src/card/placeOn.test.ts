@@ -23,6 +23,7 @@ function place(
     historicalName,
     modernName: "Lviv",
     alternateNames: [],
+    otherPeriodNames: [],
     population: 0,
     capital: false,
   };

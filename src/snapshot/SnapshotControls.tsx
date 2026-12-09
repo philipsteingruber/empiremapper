@@ -124,7 +124,7 @@ function Legend({ dateLabel }: { dateLabel: string }) {
       <dd>Country name then</dd>
       <dd
         aria-hidden
-        className="flex items-center justify-center gap-1 text-[0.65rem] whitespace-nowrap"
+        className="flex items-center justify-center gap-1 text-[0.65rem] whitespace-nowrap italic"
         style={{ color: SNAPSHOT_LABEL_COLOR }}
       >
         <span

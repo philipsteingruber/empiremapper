@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useStateWithRef } from "@/hooks/useStateWithRef";
-import type { MapSubject } from "@/map/snapshotPointer";
+import type { MapSubject } from "@/snapshot/snapshotFeature";
 import { createRestingPointer } from "./restingPointer";
 import { type WikipediaSummary, wikipediaSummaries } from "./wikipediaSummary";
 
