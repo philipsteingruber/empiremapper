@@ -1,6 +1,7 @@
-import type {
-  SnapshotFeatureProperties,
-  Snapshot,
+import {
+  type CountryProperties,
+  isCountry,
+  type Snapshot,
 } from "@/snapshot/snapshotFeature";
 
 /**
@@ -11,9 +12,11 @@ import type {
  */
 export function countryOn(
   snapshot: Snapshot,
-  country: SnapshotFeatureProperties,
-): SnapshotFeatureProperties | null {
-  const properties = snapshot.features.map((feature) => feature.properties);
+  country: CountryProperties,
+): CountryProperties | null {
+  const properties = snapshot.features
+    .filter(isCountry)
+    .map((feature) => feature.properties);
   const same = properties.find(({ id }) => id === country.id);
   if (same) {
     return same;

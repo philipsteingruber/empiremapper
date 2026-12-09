@@ -13,7 +13,7 @@
     "typecheck": "tsc -b",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "build-data": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/build-wwii-europe.ts && mapshaper scripts/.cache/wwii-europe-raw.geojson -clip bbox=-25,25,60,72 -simplify 8% keep-shapes -o public/data/wwii-europe.geojson precision=0.001",
+    "build-data": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/build-wwii-europe.ts && mapshaper scripts/.cache/wwii-europe-raw.geojson -clip bbox=-25,25,60,72 -simplify 8% keep-shapes -o public/data/wwii-europe.geojson combine-layers precision=0.001",
     "prepare": "husky"
   },
   "dependencies": {

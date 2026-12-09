@@ -1,7 +1,7 @@
 import type { Position } from "geojson";
 import { isValidOn } from "../src/snapshot/isValidOn.ts";
 import type {
-  SnapshotFeature,
+  CountryFeature,
   UncolouredFeature,
 } from "../src/snapshot/snapshotFeature.ts";
 
@@ -56,7 +56,7 @@ function touchingNeighbours(features: UncolouredFeature[]): Set<number>[] {
 export function assignFillColors(
   features: UncolouredFeature[],
   paletteSize: number,
-): SnapshotFeature[] {
+): CountryFeature[] {
   const neighbours = touchingNeighbours(features);
   const fills: number[] = [];
   features.forEach((_feature, index) => {

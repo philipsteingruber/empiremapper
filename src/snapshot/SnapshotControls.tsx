@@ -122,6 +122,18 @@ function Legend({ dateLabel }: { dateLabel: string }) {
         Abc
       </dd>
       <dd>Country name then</dd>
+      <dd
+        aria-hidden
+        className="flex items-center justify-center gap-1 text-[0.65rem] whitespace-nowrap italic"
+        style={{ color: SNAPSHOT_LABEL_COLOR }}
+      >
+        <span
+          className="size-1.5 shrink-0 rounded-full"
+          style={{ background: SNAPSHOT_LABEL_COLOR }}
+        />
+        Ab
+      </dd>
+      <dd>Place name then (name today, if it changed)</dd>
       <dt className="col-span-2 mt-1 text-[0.65rem] tracking-wider text-muted-foreground uppercase">
         Today
       </dt>

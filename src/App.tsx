@@ -2,7 +2,9 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { useRef, useState } from "react";
 import { CountryCard } from "@/card/CountryCard";
 import { countryOn } from "@/card/countryOn";
-import { useCountryCard } from "@/card/useCountryCard";
+import { PlaceCard } from "@/card/PlaceCard";
+import { placeOn } from "@/card/placeOn";
+import { useMapCard } from "@/card/useMapCard";
 import { formatDate } from "@/date/formatDate";
 import type { IsoDate } from "@/date/isoDate";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -15,7 +17,13 @@ import {
 } from "@/map/snapshotLayers";
 import { onSnapshotPointer } from "@/map/snapshotPointer";
 import { loadTimelineData } from "@/snapshot/loadTimelineData";
-import type { Snapshot, TimelineData } from "@/snapshot/snapshotFeature";
+import {
+  isPlace,
+  type MapSubject,
+  type PlaceProperties,
+  type Snapshot,
+  type TimelineData,
+} from "@/snapshot/snapshotFeature";
 import { SnapshotControls } from "@/snapshot/SnapshotControls";
 import {
   EMPTY_SNAPSHOT,
@@ -72,7 +80,7 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
   const [opacity, opacityRef, setOpacityValue] =
     useStateWithRef(INITIAL_OPACITY);
   const [error, setError] = useState<string | null>(null);
-  const card = useCountryCard(CAN_HOVER);
+  const card = useMapCard(CAN_HOVER);
 
   /**
    * Puts a Snapshot on the map at the next frame. Dragging the time slider
@@ -98,6 +106,15 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
       drawnRef.current = next;
       replaceSnapshot(map, next);
     });
+  }
+
+  /** A place on the Snapshot drawn now, which is what the pointer is over. */
+  function placeById(id: number): PlaceProperties | null {
+    return (
+      drawnRef.current.features
+        .filter(isPlace)
+        .find((feature) => feature.properties.id === id)?.properties ?? null
+    );
   }
 
   async function loadData(map: MapLibreMap, next: Timeline) {
@@ -130,7 +147,11 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
     teardownRef.current = signal;
     // Drawn empty while the data loads, so the layers exist from the start.
     addSnapshot(map, EMPTY_SNAPSHOT, opacityRef.current);
-    onSnapshotPointer(map, { hover: card.hover, select: card.select });
+    onSnapshotPointer(map, {
+      hover: card.hover,
+      select: card.select,
+      placeById,
+    });
     void loadData(map, timeline);
   }
 
@@ -143,13 +164,16 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
     }
     const snapshot = snapshotOn(dataRef.current, next);
     drawSnapshot(map, snapshot);
-    // The card follows its Country to its version on the new date, and
-    // closes if the Country no longer exists then.
-    if (card.country) {
-      const version = countryOn(snapshot, card.country);
+    // The card follows its Country or place to its version on the new date,
+    // and closes if it no longer exists then.
+    if (card.subject) {
+      const version: MapSubject | null =
+        card.subject.kind === "country"
+          ? countryOn(snapshot, card.subject)
+          : placeOn(snapshot, card.subject);
       if (!version) {
         card.select(null);
-      } else if (version.id !== card.country.id) {
+      } else if (version.id !== card.subject.id) {
         card.replace(version);
       }
     }
@@ -188,12 +212,15 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
       />
       {/* The card stacks directly above the panel, so it never covers the legend. */}
       <div className="absolute bottom-3 left-3 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col gap-2">
-        {card.country && (
+        {card.subject?.kind === "country" && (
           <CountryCard
-            country={card.country}
+            country={card.subject}
             summary={card.summary}
             onClose={() => card.select(null)}
           />
+        )}
+        {card.subject?.kind === "place" && (
+          <PlaceCard place={card.subject} onClose={() => card.select(null)} />
         )}
         <SnapshotControls
           dateLabel={formatDate(date)}

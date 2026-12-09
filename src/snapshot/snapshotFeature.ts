@@ -1,15 +1,14 @@
-import type { Feature, MultiPolygon, Polygon } from "geojson";
+import type { Feature, MultiPolygon, Point, Polygon } from "geojson";
 
 /**
- * What a Snapshot feature is. Only Countries for now; Dependencies, Regions
- * and places join in later slices.
+ * What a Snapshot feature is. Dependencies and Regions join in later slices.
  */
-export type FeatureKind = "country";
+export type FeatureKind = "country" | "place";
 
-export interface SnapshotFeatureProperties {
+export interface CountryProperties {
   /** The OpenHistoricalMap relation id. */
   id: number;
-  kind: FeatureKind;
+  kind: "country";
   /** OHM start_date: inclusive, a bare year or year-month means its first day. */
   start: string;
   /** OHM end_date, or "" while still current: exclusive. */
@@ -26,15 +25,54 @@ export interface SnapshotFeatureProperties {
   fill: number;
 }
 
-export type SnapshotFeature = Feature<
-  Polygon | MultiPolygon,
-  SnapshotFeatureProperties
->;
+export type CountryFeature = Feature<Polygon | MultiPolygon, CountryProperties>;
 
-/** A Snapshot feature before the build has chosen its fill colour. */
+/** One version of a place (a city), as OpenHistoricalMap dates it. */
+export interface PlaceProperties {
+  /** The OpenHistoricalMap node id of this version. */
+  id: number;
+  kind: "place";
+  /** OHM start_date: inclusive, a bare year or year-month means its first day. */
+  start: string;
+  /** OHM end_date, or "" while still current: exclusive. */
+  end: string;
+  /**
+   * Shared by every version of the same place, so a renamed city (Lwów,
+   * then Lemberg) is still recognised as the same place.
+   */
+  placeId: number;
+  /** The place's name on this version's dates, such as Breslau. */
+  historicalName: string;
+  /** The name the place has today, such as Wrocław, or "" if unknown. */
+  modernName: string;
+  /**
+   * Other names the place was known by on this version's dates, such as the
+   * German Lemberg for Lwów. Never repeats the Historical or Modern Name.
+   */
+  alternateNames: string[];
+  /**
+   * Names the place had in other periods, from its other versions, such as
+   * Lemberg for Lwów before 1918. Shown only on the place's card. Never
+   * repeats the Historical, Modern or an Alternate Name.
+   */
+  otherPeriodNames: string[];
+  /** Inhabitants, or 0 when no source gives a number. */
+  population: number;
+  /** Whether it is a Country's capital on this version's dates. */
+  capital: boolean;
+}
+
+export type PlaceFeature = Feature<Point, PlaceProperties>;
+
+export type SnapshotFeature = CountryFeature | PlaceFeature;
+
+/** What a card can show: a Country or a place on the Snapshot. */
+export type MapSubject = CountryProperties | PlaceProperties;
+
+/** A Country feature before the build has chosen its fill colour. */
 export type UncolouredFeature = Feature<
   Polygon | MultiPolygon,
-  Omit<SnapshotFeatureProperties, "fill">
+  Omit<CountryProperties, "fill">
 >;
 
 /** One Timeline's data file: every feature valid anywhere in its date range. */
@@ -49,3 +87,11 @@ export interface TimelineData {
  * Timeline's data can't be drawn as a Snapshot by mistake.
  */
 export type Snapshot = TimelineData & { readonly __brand: "Snapshot" };
+
+export function isCountry(feature: SnapshotFeature): feature is CountryFeature {
+  return feature.properties.kind === "country";
+}
+
+export function isPlace(feature: SnapshotFeature): feature is PlaceFeature {
+  return feature.properties.kind === "place";
+}

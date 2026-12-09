@@ -10,12 +10,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { SnapshotFeatureProperties } from "@/snapshot/snapshotFeature";
+import type { CountryProperties } from "@/snapshot/snapshotFeature";
 import { formatValidity } from "./formatValidity";
 import type { WikipediaSummary } from "./wikipediaSummary";
 
 interface CountryCardProps {
-  country: SnapshotFeatureProperties;
+  country: CountryProperties;
   /** Undefined while the summary is still on its way. */
   summary: WikipediaSummary | undefined;
   onClose: () => void;

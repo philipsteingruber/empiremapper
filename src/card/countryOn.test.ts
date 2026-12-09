@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { isoDate } from "@/date/isoDate";
 import type {
   Snapshot,
-  SnapshotFeature,
-  SnapshotFeatureProperties,
+  CountryFeature,
+  CountryProperties,
   TimelineData,
 } from "@/snapshot/snapshotFeature";
 import { snapshotOn } from "@/snapshot/snapshotOn";
@@ -13,7 +13,7 @@ function country(
   id: number,
   nameEn: string,
   wikidata: string,
-): SnapshotFeatureProperties {
+): CountryProperties {
   return {
     id,
     kind: "country",
@@ -28,10 +28,10 @@ function country(
 }
 
 /** A Snapshot showing the given Countries, all of which exist on its date. */
-function snapshot(...countries: SnapshotFeatureProperties[]): Snapshot {
+function snapshot(...countries: CountryProperties[]): Snapshot {
   const data: TimelineData = {
     type: "FeatureCollection",
-    features: countries.map((properties): SnapshotFeature => ({
+    features: countries.map((properties): CountryFeature => ({
       type: "Feature",
       geometry: { type: "Polygon", coordinates: [] },
       properties,
