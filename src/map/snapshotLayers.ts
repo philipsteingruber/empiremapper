@@ -1,8 +1,12 @@
 import type { Feature, Polygon, Position } from "geojson";
-import type { ExpressionSpecification, Map as MapLibreMap } from "maplibre-gl";
+import type {
+  ExpressionSpecification,
+  GeoJSONSource,
+  Map as MapLibreMap,
+} from "maplibre-gl";
 import type {
   SnapshotFeatureProperties,
-  TimelineData,
+  Snapshot,
 } from "@/snapshot/snapshotFeature";
 import { SNAPSHOT_FILL_PALETTE } from "@/snapshot/fillPalette";
 
@@ -62,7 +66,7 @@ function ringArea(ring: Position[]): number {
  * (every Danish island), so labels sit on the largest part only.
  */
 function labelFeatures(
-  snapshot: TimelineData,
+  snapshot: Snapshot,
 ): Feature<Polygon, SnapshotFeatureProperties>[] {
   return snapshot.features.map((feature) => {
     const parts =
@@ -88,7 +92,7 @@ function firstSymbolLayerId(map: MapLibreMap): string | undefined {
 /** Draws a Snapshot over the Modern Map: fills, brown borders and brown italic labels. */
 export function addSnapshot(
   map: MapLibreMap,
-  snapshot: TimelineData,
+  snapshot: Snapshot,
   opacity: number,
 ): void {
   map.addSource(SOURCE, {
@@ -146,6 +150,17 @@ export function addSnapshot(
       "text-opacity": opacityOf(LABEL_LAYER, opacity),
     },
   });
+}
+
+/**
+ * Swaps the Snapshot already drawn for another one, keeping its opacity.
+ * Only the data changes, so the map keeps its position and zoom.
+ */
+export function replaceSnapshot(map: MapLibreMap, snapshot: Snapshot): void {
+  map.getSource<GeoJSONSource>(SOURCE)?.setData(snapshot);
+  map
+    .getSource<GeoJSONSource>(LABEL_SOURCE)
+    ?.setData({ type: "FeatureCollection", features: labelFeatures(snapshot) });
 }
 
 /** Fades the whole Snapshot; at 0 only the Modern Map remains. */

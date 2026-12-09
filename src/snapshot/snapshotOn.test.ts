@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isoDate } from "@/date/isoDate";
 import type { SnapshotFeature, TimelineData } from "./snapshotFeature.ts";
 import { snapshotOn } from "./snapshotOn.ts";
 
@@ -35,7 +36,7 @@ describe("snapshotOn", () => {
       features: [danzig, poland, slovakia, czechoslovakia],
     };
 
-    expect(snapshotOn(data, "1939-08-31").features).toEqual([
+    expect(snapshotOn(data, isoDate("1939-08-31")).features).toEqual([
       danzig,
       poland,
       slovakia,

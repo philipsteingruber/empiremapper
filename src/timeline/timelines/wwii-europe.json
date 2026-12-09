@@ -1,0 +1,17 @@
+{
+  "name": "WWII Europe",
+  "dataFile": "wwii-europe.geojson",
+  "homeView": { "center": [13.4, 52.52], "zoom": 4 },
+  "breakpoints": [
+    { "date": "1938-01-01", "label": "Versailles borders" },
+    { "date": "1939-08-31", "label": "Eve of war" },
+    { "date": "1939-12-31", "label": "Poland partitioned" },
+    { "date": "1940-12-31", "label": "Fall of France, Baltic states annexed" },
+    { "date": "1941-12-31", "label": "Barbarossa" },
+    { "date": "1942-12-31", "label": "High-water mark" },
+    { "date": "1943-12-31" },
+    { "date": "1944-12-31" },
+    { "date": "1945-05-08", "label": "VE Day" },
+    { "date": "1946-01-01", "label": "Potsdam borders" }
+  ]
+}

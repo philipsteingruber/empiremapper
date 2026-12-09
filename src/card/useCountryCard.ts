@@ -64,6 +64,19 @@ export function useCountryCard(canHover: boolean) {
     }
   }
 
+  /**
+   * Shows another version of the Country on the card, as after a border
+   * change, keeping it pinned or not. Versions can link different articles
+   * (the German Reich before 1938 links German Empire), so a new title
+   * fetches its summary.
+   */
+  function replace(version: Country) {
+    if (version.wikipedia !== country?.wikipedia) {
+      requestSummary(version.wikipedia);
+    }
+    setCountry(version);
+  }
+
   function setHoverCards(enabled: boolean) {
     setHoverCardsValue(enabled);
     if (!enabled) {
@@ -84,5 +97,13 @@ export function useCountryCard(canHover: boolean) {
         : undefined))
     : undefined;
 
-  return { country, summary, hoverCards, setHoverCards, hover, select };
+  return {
+    country,
+    summary,
+    hoverCards,
+    setHoverCards,
+    hover,
+    select,
+    replace,
+  };
 }

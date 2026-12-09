@@ -42,3 +42,10 @@ export interface TimelineData {
   type: "FeatureCollection";
   features: SnapshotFeature[];
 }
+
+/**
+ * The features of a Timeline that exist on one date: what the map draws.
+ * Shaped like TimelineData, but only `snapshotOn` makes one, so a whole
+ * Timeline's data can't be drawn as a Snapshot by mistake.
+ */
+export type Snapshot = TimelineData & { readonly __brand: "Snapshot" };

@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { HomeView } from "@/timeline/timeline";
 import { muteModernMap } from "./muteModernMap";
 
 // MapLibre looks for its worker next to its own module, which Vite's
@@ -20,13 +21,40 @@ setWorkerUrl(workerUrl);
 
 const BASEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 
-/** Roughly Portugal to Ukraine, North Africa's coast to southern Scandinavia. */
-const EUROPE_BOUNDS: [[number, number], [number, number]] = [
-  [-11, 35],
-  [32, 60],
-];
+/**
+ * The OSM attribution guidelines require the map's credits to show in full
+ * when it opens; MapLibre collapses them to an (i) button on the first drag.
+ * While they are open, this publishes where they end as
+ * `--expanded-credits-bottom` on the map's wrapper (0px once collapsed), so
+ * controls can sit below them instead of under them. Returns a function that
+ * stops tracking.
+ */
+function trackExpandedCredits(container: HTMLElement): () => void {
+  const credits = container.querySelector<HTMLElement>(
+    ".maplibregl-ctrl-attrib",
+  );
+  const wrapper = container.parentElement;
+  if (!credits || !wrapper) {
+    return () => {};
+  }
+  // Collapsing or expanding the credits changes their size.
+  const observer = new ResizeObserver(() => {
+    const expanded = credits.classList.contains("maplibregl-compact-show");
+    const bottom =
+      credits.getBoundingClientRect().bottom -
+      container.getBoundingClientRect().top;
+    wrapper.style.setProperty(
+      "--expanded-credits-bottom",
+      expanded ? `${Math.ceil(bottom)}px` : "0px",
+    );
+  });
+  observer.observe(credits);
+  return () => observer.disconnect();
+}
 
 interface ModernMapProps {
+  /** Where the map starts. Read once, when the map is created. */
+  initialView: HomeView;
   /**
    * Called once the Modern Map has loaded, so Snapshot layers can be added on
    * top. The signal aborts when the map is torn down; anything still loading
@@ -37,8 +65,12 @@ interface ModernMapProps {
 }
 
 /** Full-screen MapLibre map showing the muted Modern Map. */
-export function ModernMap({ onLoad, children }: ModernMapProps) {
+export function ModernMap({ initialView, onLoad, children }: ModernMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  // Only the first view matters: later views are the reader's own, or come
+  // from opening a Timeline, never from rebuilding the map. A ref keeps it
+  // out of the effect's dependencies.
+  const initialViewRef = useRef(initialView);
   const [loadError, setLoadError] = useState<string | null>(null);
   // The map is created once, but the parent's onLoad may change between
   // renders; useEffectEvent lets the effect call the latest one without
@@ -59,7 +91,8 @@ export function ModernMap({ onLoad, children }: ModernMapProps) {
       container,
       style: BASEMAP_STYLE_URL,
       transformStyle: (_previous, next) => muteModernMap(next),
-      bounds: EUROPE_BOUNDS,
+      center: initialViewRef.current.center,
+      zoom: initialViewRef.current.zoom,
       attributionControl: false,
     });
 
@@ -75,6 +108,7 @@ export function ModernMap({ onLoad, children }: ModernMapProps) {
     // Top-right: on phones the attribution spans the bottom edge, where the
     // card and Snapshot panel sit.
     map.addControl(new AttributionControl({ compact: true }), "top-right");
+    const stopTrackingCredits = trackExpandedCredits(container);
 
     const teardown = new AbortController();
     map.once("load", () => {
@@ -85,6 +119,7 @@ export function ModernMap({ onLoad, children }: ModernMapProps) {
 
     return () => {
       teardown.abort();
+      stopTrackingCredits();
       map.remove();
     };
   }, []);
