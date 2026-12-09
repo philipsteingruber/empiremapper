@@ -1,23 +1,32 @@
 import { useRef, useState } from "react";
 import { useStateWithRef } from "@/hooks/useStateWithRef";
-import type { SnapshotFeatureProperties } from "@/snapshot/snapshotFeature";
+import type { MapSubject } from "@/map/snapshotPointer";
 import { createRestingPointer } from "./restingPointer";
 import { type WikipediaSummary, wikipediaSummaries } from "./wikipediaSummary";
 
 /** How long the pointer must rest on a Country before its summary is fetched. */
 const REST_DELAY_MS = 250;
 
-type Country = SnapshotFeatureProperties;
+/** Country relation ids and place node ids can coincide; kind tells them apart. */
+function sameSubject(a: MapSubject | null, b: MapSubject | null): boolean {
+  return a?.kind === b?.kind && a?.id === b?.id;
+}
+
+/** The Wikipedia article a card summarises: Countries only, for now. */
+function articleOf(subject: MapSubject | null): string | null {
+  return subject?.kind === "country" ? subject.wikipedia : null;
+}
 
 /**
- * Which Country the card shows and its Wikipedia summary. `hover` and
- * `select` are handed to MapLibre once, at load, so they touch only refs,
- * state setters and the resting pointer, never values from a past render.
+ * Which Country or place the card shows, and a Country's Wikipedia summary.
+ * `hover` and `select` are handed to MapLibre once, at load, so they touch
+ * only refs, state setters and the resting pointer, never values from a past
+ * render.
  */
-export function useCountryCard(canHover: boolean) {
+export function useMapCard(canHover: boolean) {
   const [hoverCards, hoverCardsRef, setHoverCardsValue] =
     useStateWithRef(canHover);
-  const [country, setCountry] = useState<Country | null>(null);
+  const [subject, setSubject] = useState<MapSubject | null>(null);
   // A clicked card stays put while the pointer travels to its link, crossing
   // other Countries on the way; only rendering-free handlers read this.
   const pinnedRef = useRef(false);
@@ -42,39 +51,41 @@ export function useCountryCard(canHover: boolean) {
     createRestingPointer<string>(REST_DELAY_MS, requestSummary),
   );
 
-  function hover(hovered: Country | null) {
+  function hover(hovered: MapSubject | null) {
     if (!hoverCardsRef.current || pinnedRef.current) {
       return;
     }
-    setCountry((previous) =>
-      previous?.id === hovered?.id ? previous : hovered,
+    setSubject((previous) =>
+      sameSubject(previous, hovered) ? previous : hovered,
     );
     // Keyed on the article, so moving within a Country, or between versions
     // of one, keeps the rest timer running.
-    restingPointer.over(hovered ? hovered.wikipedia : null);
+    restingPointer.over(articleOf(hovered));
   }
 
   /** A click or tap: opens and pins the card, or closes it on null. */
-  function select(selected: Country | null) {
+  function select(selected: MapSubject | null) {
     pinnedRef.current = selected !== null;
-    setCountry(selected);
+    setSubject(selected);
     restingPointer.over(null);
-    if (selected) {
-      requestSummary(selected.wikipedia);
+    const article = articleOf(selected);
+    if (article !== null) {
+      requestSummary(article);
     }
   }
 
   /**
-   * Shows another version of the Country on the card, as after a border
-   * change, keeping it pinned or not. Versions can link different articles
-   * (the German Reich before 1938 links German Empire), so a new title
-   * fetches its summary.
+   * Shows another version of the Country or place on the card, as after a
+   * border change or a renaming, keeping it pinned or not. Country versions
+   * can link different articles (the German Reich before 1938 links German
+   * Empire), so a new title fetches its summary.
    */
-  function replace(version: Country) {
-    if (version.wikipedia !== country?.wikipedia) {
-      requestSummary(version.wikipedia);
+  function replace(version: MapSubject) {
+    const article = articleOf(version);
+    if (article !== null && article !== articleOf(subject)) {
+      requestSummary(article);
     }
-    setCountry(version);
+    setSubject(version);
   }
 
   function setHoverCards(enabled: boolean) {
@@ -84,21 +95,21 @@ export function useCountryCard(canHover: boolean) {
       // opened: its summary would never load now.
       restingPointer.over(null);
       if (!pinnedRef.current) {
-        setCountry(null);
+        setSubject(null);
       }
     }
   }
 
   // Derived: a summary from the session cache shows at once with no skeleton.
-  const summary = country
-    ? (wikipediaSummaries.cached(country.wikipedia) ??
-      (lastResult?.title === country.wikipedia
-        ? lastResult.summary
-        : undefined))
-    : undefined;
+  const article = articleOf(subject);
+  const summary =
+    article !== null
+      ? (wikipediaSummaries.cached(article) ??
+        (lastResult?.title === article ? lastResult.summary : undefined))
+      : undefined;
 
   return {
-    country,
+    subject,
     summary,
     hoverCards,
     setHoverCards,

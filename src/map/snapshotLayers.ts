@@ -1,14 +1,19 @@
-import type { Feature, Polygon, Position } from "geojson";
+import type { Feature, Point, Polygon, Position } from "geojson";
 import type {
   ExpressionSpecification,
   GeoJSONSource,
   Map as MapLibreMap,
 } from "maplibre-gl";
-import type {
-  SnapshotFeatureProperties,
-  Snapshot,
+import {
+  type CountryProperties,
+  isCountry,
+  isPlace,
+  type PlaceProperties,
+  type Snapshot,
 } from "@/snapshot/snapshotFeature";
 import { SNAPSHOT_FILL_PALETTE } from "@/snapshot/fillPalette";
+import { placeLabel } from "@/snapshot/placeLabel";
+import { placeMinZoom } from "./placeMinZoom";
 
 /** Snapshots are drawn in browns so they never read as today's blue borders. */
 export const SNAPSHOT_BORDER_COLOR = "#5a3510";
@@ -16,9 +21,12 @@ export const SNAPSHOT_LABEL_COLOR = "#6b3a0c";
 
 const SOURCE = "snapshot";
 const LABEL_SOURCE = "snapshot-labels";
+const PLACE_SOURCE = "snapshot-places";
 export const SNAPSHOT_FILL_LAYER = "snapshot-fill";
 const BORDER_LAYER = "snapshot-border";
 const LABEL_LAYER = "snapshot-label";
+export const PLACE_DOT_LAYER = "snapshot-place-dot";
+export const PLACE_LABEL_LAYER = "snapshot-place-label";
 
 /** The build picks each Country's palette index so that neighbours differ. */
 const FILL_COLOR: ExpressionSpecification = [
@@ -46,10 +54,19 @@ const OPACITY_PAINT = [
   },
   { layer: BORDER_LAYER, property: "line-opacity", of: outlineOpacity },
   { layer: LABEL_LAYER, property: "text-opacity", of: outlineOpacity },
+  { layer: PLACE_DOT_LAYER, property: "circle-opacity", of: outlineOpacity },
+  {
+    layer: PLACE_DOT_LAYER,
+    property: "circle-stroke-opacity",
+    of: outlineOpacity,
+  },
+  { layer: PLACE_LABEL_LAYER, property: "text-opacity", of: outlineOpacity },
 ] as const;
 
-function opacityOf(layer: string, opacity: number): number {
-  const entry = OPACITY_PAINT.find((paint) => paint.layer === layer);
+function opacityOf(layer: string, property: string, opacity: number): number {
+  const entry = OPACITY_PAINT.find(
+    (paint) => paint.layer === layer && paint.property === property,
+  );
   return entry ? entry.of(opacity) : opacity;
 }
 
@@ -67,8 +84,8 @@ function ringArea(ring: Position[]): number {
  */
 function labelFeatures(
   snapshot: Snapshot,
-): Feature<Polygon, SnapshotFeatureProperties>[] {
-  return snapshot.features.map((feature) => {
+): Feature<Polygon, CountryProperties>[] {
+  return snapshot.features.filter(isCountry).map((feature) => {
     const parts =
       feature.geometry.type === "Polygon"
         ? [feature.geometry.coordinates]
@@ -84,12 +101,50 @@ function labelFeatures(
   });
 }
 
+/** A place as the map draws it: its label text and first zoom worked out. */
+interface DrawnPlace extends PlaceProperties {
+  label: string;
+  minZoom: number;
+}
+
+function placeFeatures(snapshot: Snapshot): Feature<Point, DrawnPlace>[] {
+  return snapshot.features.filter(isPlace).map((feature) => ({
+    ...feature,
+    properties: {
+      ...feature.properties,
+      label: placeLabel(feature.properties),
+      minZoom: placeMinZoom(feature.properties),
+    },
+  }));
+}
+
+/** The Countries alone: fills and borders have no use for place points. */
+function countryCollection(snapshot: Snapshot) {
+  return {
+    type: "FeatureCollection" as const,
+    features: snapshot.features.filter(isCountry),
+  };
+}
+
+/**
+ * Places show from their own first zoom on, so zooming in reveals more.
+ * MapLibre evaluates zoom in filters at whole zoom levels only.
+ */
+const FROM_MIN_ZOOM: ExpressionSpecification = [
+  ">=",
+  ["zoom"],
+  ["get", "minZoom"],
+];
+
 /** The first label layer of the Modern Map, so Snapshot fills sit under today's labels. */
 function firstSymbolLayerId(map: MapLibreMap): string | undefined {
   return map.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
 }
 
-/** Draws a Snapshot over the Modern Map: fills, brown borders and brown italic labels. */
+/**
+ * Draws a Snapshot over the Modern Map: fills, brown borders and brown
+ * italic Country labels, then brown dots and labels for its places.
+ */
 export function addSnapshot(
   map: MapLibreMap,
   snapshot: Snapshot,
@@ -97,7 +152,7 @@ export function addSnapshot(
 ): void {
   map.addSource(SOURCE, {
     type: "geojson",
-    data: snapshot,
+    data: countryCollection(snapshot),
     // OHM data is CC0, so credit is a courtesy rather than a licence term.
     attribution:
       '<a href="https://www.openhistoricalmap.org/copyright">OpenHistoricalMap</a>',
@@ -105,6 +160,10 @@ export function addSnapshot(
   map.addSource(LABEL_SOURCE, {
     type: "geojson",
     data: { type: "FeatureCollection", features: labelFeatures(snapshot) },
+  });
+  map.addSource(PLACE_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: placeFeatures(snapshot) },
   });
 
   const beforeModernLabels = firstSymbolLayerId(map);
@@ -115,7 +174,7 @@ export function addSnapshot(
       source: SOURCE,
       paint: {
         "fill-color": FILL_COLOR,
-        "fill-opacity": opacityOf(SNAPSHOT_FILL_LAYER, opacity),
+        "fill-opacity": opacityOf(SNAPSHOT_FILL_LAYER, "fill-opacity", opacity),
       },
     },
     beforeModernLabels,
@@ -128,7 +187,7 @@ export function addSnapshot(
       paint: {
         "line-color": SNAPSHOT_BORDER_COLOR,
         "line-width": 1.6,
-        "line-opacity": opacityOf(BORDER_LAYER, opacity),
+        "line-opacity": opacityOf(BORDER_LAYER, "line-opacity", opacity),
       },
     },
     beforeModernLabels,
@@ -147,7 +206,48 @@ export function addSnapshot(
       "text-color": SNAPSHOT_LABEL_COLOR,
       "text-halo-color": "#fff",
       "text-halo-width": 1.5,
-      "text-opacity": opacityOf(LABEL_LAYER, opacity),
+      "text-opacity": opacityOf(LABEL_LAYER, "text-opacity", opacity),
+    },
+  });
+  map.addLayer({
+    id: PLACE_DOT_LAYER,
+    type: "circle",
+    source: PLACE_SOURCE,
+    filter: FROM_MIN_ZOOM,
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 2, 8, 3.5],
+      "circle-color": SNAPSHOT_LABEL_COLOR,
+      "circle-stroke-color": "#fff",
+      "circle-stroke-width": 1,
+      "circle-opacity": opacityOf(PLACE_DOT_LAYER, "circle-opacity", opacity),
+      "circle-stroke-opacity": opacityOf(
+        PLACE_DOT_LAYER,
+        "circle-stroke-opacity",
+        opacity,
+      ),
+    },
+  });
+  map.addLayer({
+    id: PLACE_LABEL_LAYER,
+    type: "symbol",
+    source: PLACE_SOURCE,
+    filter: FROM_MIN_ZOOM,
+    layout: {
+      "text-field": ["get", "label"],
+      // Upright, unlike the italic Country labels, as on period maps.
+      "text-font": ["Noto Sans Regular"],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 3, 10, 8, 13],
+      "text-variable-anchor": ["left", "right", "top", "bottom"],
+      "text-radial-offset": 0.5,
+      "text-justify": "auto",
+      // Where labels collide, capitals and larger cities win.
+      "symbol-sort-key": ["get", "minZoom"],
+    },
+    paint: {
+      "text-color": SNAPSHOT_LABEL_COLOR,
+      "text-halo-color": "#fff",
+      "text-halo-width": 1.5,
+      "text-opacity": opacityOf(PLACE_LABEL_LAYER, "text-opacity", opacity),
     },
   });
 }
@@ -157,10 +257,13 @@ export function addSnapshot(
  * Only the data changes, so the map keeps its position and zoom.
  */
 export function replaceSnapshot(map: MapLibreMap, snapshot: Snapshot): void {
-  map.getSource<GeoJSONSource>(SOURCE)?.setData(snapshot);
+  map.getSource<GeoJSONSource>(SOURCE)?.setData(countryCollection(snapshot));
   map
     .getSource<GeoJSONSource>(LABEL_SOURCE)
     ?.setData({ type: "FeatureCollection", features: labelFeatures(snapshot) });
+  map
+    .getSource<GeoJSONSource>(PLACE_SOURCE)
+    ?.setData({ type: "FeatureCollection", features: placeFeatures(snapshot) });
 }
 
 /** Fades the whole Snapshot; at 0 only the Modern Map remains. */

@@ -1,6 +1,6 @@
 /**
- * Builds the WWII Europe data file (ADR 0003): every Country valid at any
- * moment of the Timeline, extracted from OpenHistoricalMap. Writes the
+ * Builds the WWII Europe data file (ADR 0003): every Country and city valid
+ * at any moment of the Timeline, extracted from OpenHistoricalMap. Writes the
  * unsimplified file to scripts/.cache; `pnpm build-data` then simplifies it
  * into public/data. Run through `pnpm build-data`, not on its own.
  */
@@ -10,12 +10,14 @@ import osmtogeojson from "osmtogeojson";
 import { SNAPSHOT_FILL_PALETTE } from "../src/snapshot/fillPalette.ts";
 import { type DateRange, isValidDuring } from "../src/snapshot/isValidOn.ts";
 import type {
+  PlaceFeature,
   TimelineData,
   UncolouredFeature,
 } from "../src/snapshot/snapshotFeature.ts";
 import { assignFillColors } from "./assignFillColors.ts";
 import { englishWikipediaTitle } from "./englishWikipediaTitle.ts";
 import { datesOf, toCountryFeature } from "./toCountryFeature.ts";
+import { type OhmNode, toPlaceFeatures } from "./toPlaceFeatures.ts";
 
 const OVERPASS_URL =
   "https://overpass-api.openhistoricalmap.org/api/interpreter";
@@ -45,6 +47,8 @@ const OUTPUT = new URL("./.cache/wwii-europe-raw.geojson", import.meta.url);
 interface OverpassElement {
   type: string;
   id: number;
+  lat?: number;
+  lon?: number;
   tags?: Record<string, string>;
 }
 
@@ -58,11 +62,14 @@ async function overpass(query: string): Promise<OverpassResponse> {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ data: query }),
   });
-  if (!response.ok) {
-    const detail = (await response.text()).slice(0, 300);
-    throw new Error(`Overpass answered ${response.status}: ${detail}`);
+  const body = await response.text();
+  // A busy server answers some failures with an XML error page and status 200.
+  if (!response.ok || !body.trimStart().startsWith("{")) {
+    throw new Error(
+      `Overpass answered ${response.status}: ${body.slice(0, 600)}`,
+    );
   }
-  return (await response.json()) as OverpassResponse;
+  return JSON.parse(body) as OverpassResponse;
 }
 
 /** Ids of Country relations in the bbox valid at some point in the Timeline. */
@@ -104,6 +111,35 @@ async function countries(ids: number[]): Promise<UncolouredFeature[]> {
     .filter((feature): feature is UncolouredFeature => feature !== null);
 }
 
+/** Retries a rate-limited Wikidata request at most this many times. */
+const WIKIDATA_RETRIES = 5;
+
+/** How long to wait after a 429 that names no Retry-After, in seconds. */
+const DEFAULT_RETRY_AFTER_SECONDS = 10;
+
+/**
+ * One Wikidata API request. Wikidata rate-limits bursts with 429, so the
+ * build waits as long as it is told to and tries again.
+ */
+async function wikidata<T>(params: URLSearchParams): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(`${WIKIDATA_API_URL}?${params}`, {
+      headers: { "User-Agent": USER_AGENT },
+    });
+    if (response.ok) {
+      return (await response.json()) as T;
+    }
+    if (response.status !== 429 || attempt === WIKIDATA_RETRIES) {
+      throw new Error(`Wikidata answered ${response.status}`);
+    }
+    const seconds =
+      Number(response.headers.get("Retry-After")) ||
+      DEFAULT_RETRY_AFTER_SECONDS;
+    console.log(`Wikidata is rate-limiting; retrying in ${seconds}s...`);
+    await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+  }
+}
+
 interface WikidataEntities {
   entities: Record<string, { sitelinks?: { enwiki?: { title: string } } }>;
 }
@@ -120,13 +156,7 @@ async function enwikiSitelinks(ids: string[]): Promise<Map<string, string>> {
       sitefilter: "enwiki",
       format: "json",
     });
-    const response = await fetch(`${WIKIDATA_API_URL}?${params}`, {
-      headers: { "User-Agent": USER_AGENT },
-    });
-    if (!response.ok) {
-      throw new Error(`Wikidata answered ${response.status}`);
-    }
-    const { entities } = (await response.json()) as WikidataEntities;
+    const { entities } = await wikidata<WikidataEntities>(params);
     for (const [id, entity] of Object.entries(entities)) {
       const title = entity.sitelinks?.enwiki?.title;
       if (title) {
@@ -160,15 +190,100 @@ async function withEnglishTitles(
   }));
 }
 
+/**
+ * Every city and town node in the area, from any period. Towns are never
+ * drawn, but a city's older versions are often towns that lend it names.
+ */
+async function placeNodes(): Promise<OhmNode[]> {
+  const { elements } = await overpass(
+    `[out:json][timeout:300];node[place~"^(city|town)$"](${BBOX});out;`,
+  );
+  return elements.flatMap((element) =>
+    element.lat === undefined || element.lon === undefined
+      ? []
+      : [
+          {
+            id: element.id,
+            lat: element.lat,
+            lon: element.lon,
+            tags: element.tags ?? {},
+          },
+        ],
+  );
+}
+
+interface WikidataClaim {
+  rank: "preferred" | "normal" | "deprecated";
+  mainsnak: { datavalue?: { value: { amount?: string } } };
+}
+
+interface WikidataClaims {
+  entities: Record<string, { claims?: { P1082?: WikidataClaim[] } }>;
+}
+
+/** Wikidata's population claim: the preferred one, else the last listed. */
+function populationClaim(claims: WikidataClaim[]): number {
+  const usable = claims.filter((claim) => claim.rank !== "deprecated");
+  const claim =
+    usable.find((candidate) => candidate.rank === "preferred") ?? usable.at(-1);
+  const amount = Number(claim?.mainsnak.datavalue?.value.amount ?? "0");
+  return Number.isFinite(amount) ? Math.round(amount) : 0;
+}
+
+/** Populations by Wikidata id, for the ids Wikidata has one for. */
+async function wikidataPopulations(
+  ids: string[],
+): Promise<Map<string, number>> {
+  const populations = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += WIKIDATA_BATCH_SIZE) {
+    const batch = ids.slice(i, i + WIKIDATA_BATCH_SIZE);
+    const params = new URLSearchParams({
+      action: "wbgetentities",
+      ids: batch.join("|"),
+      props: "claims",
+      format: "json",
+    });
+    const { entities } = await wikidata<WikidataClaims>(params);
+    for (const [id, entity] of Object.entries(entities)) {
+      const population = populationClaim(entity.claims?.P1082 ?? []);
+      if (population > 0) {
+        populations.set(id, population);
+      }
+    }
+  }
+  return populations;
+}
+
+async function places(): Promise<PlaceFeature[]> {
+  const nodes = await placeNodes();
+  const ids = [
+    ...new Set(
+      nodes
+        .filter((node) => node.tags.place === "city")
+        .map((node) => node.tags.wikidata ?? ""),
+    ),
+  ].filter((id) => /^Q\d+$/.test(id));
+  console.log(
+    `${nodes.length} place nodes in the area; looking up populations for ${ids.length} Wikidata ids...`,
+  );
+  return toPlaceFeatures(nodes, WWII_EUROPE, await wikidataPopulations(ids));
+}
+
 async function main() {
-  const features = assignFillColors(
+  const countryFeatures = assignFillColors(
     await withEnglishTitles(await countries(await countryIdsInRange())),
     SNAPSHOT_FILL_PALETTE.length,
   );
-  const data: TimelineData = { type: "FeatureCollection", features };
+  const placeFeatures = await places();
+  const data: TimelineData = {
+    type: "FeatureCollection",
+    features: [...countryFeatures, ...placeFeatures],
+  };
   mkdirSync(new URL("./", OUTPUT), { recursive: true });
   writeFileSync(OUTPUT, JSON.stringify(data));
-  console.log(`Wrote ${features.length} Countries`);
+  console.log(
+    `Wrote ${countryFeatures.length} Countries and ${placeFeatures.length} places`,
+  );
 }
 
 main().catch((error: unknown) => {

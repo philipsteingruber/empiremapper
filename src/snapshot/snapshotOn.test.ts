@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { isoDate } from "@/date/isoDate";
-import type { SnapshotFeature, TimelineData } from "./snapshotFeature.ts";
+import type { CountryFeature, TimelineData } from "./snapshotFeature.ts";
 import { sameFeatures, snapshotOn } from "./snapshotOn.ts";
 
-function country(nameEn: string, start: string, end: string): SnapshotFeature {
+function country(nameEn: string, start: string, end: string): CountryFeature {
   return {
     type: "Feature",
     geometry: { type: "Polygon", coordinates: [] },

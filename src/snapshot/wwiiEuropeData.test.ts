@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import raw from "../../public/data/wwii-europe.geojson?raw";
 import { TIMELINES } from "@/timeline/timelines";
 import { SNAPSHOT_FILL_PALETTE } from "./fillPalette.ts";
-import type { TimelineData } from "./snapshotFeature.ts";
+import { placeMinZoom } from "@/map/placeMinZoom";
+import { placeLabel } from "./placeLabel.ts";
+import {
+  isCountry,
+  isPlace,
+  type PlaceProperties,
+  type TimelineData,
+} from "./snapshotFeature.ts";
 import { snapshotOn } from "./snapshotOn.ts";
 
 /**
@@ -30,7 +37,10 @@ const OHM_DATE = /^-?\d{1,4}(?:-\d{2}(?:-\d{2})?)?$/;
 
 function describeFeature(feature: FileFeature, index: number): string {
   const id = feature.properties?.id ?? "no id";
-  const name = feature.properties?.nameEn ?? "no name";
+  const name =
+    feature.properties?.nameEn ??
+    feature.properties?.historicalName ??
+    "no name";
   return `#${index} ${String(id)} (${String(name)})`;
 }
 
@@ -38,8 +48,9 @@ function describeFeature(feature: FileFeature, index: number): string {
 function offenders(
   check: (feature: FileFeature) => unknown,
   shown: (feature: FileFeature) => unknown,
+  among: FileFeature[] = features,
 ): string[] {
-  return features.flatMap((feature, index) =>
+  return among.flatMap((feature, index) =>
     check(feature)
       ? []
       : [
@@ -47,6 +58,13 @@ function offenders(
         ],
   );
 }
+
+const countries = features.filter(
+  (feature) => feature.properties?.kind === "country",
+);
+const places = features.filter(
+  (feature) => feature.properties?.kind === "place",
+);
 
 function isOhmDate(value: unknown): boolean {
   return typeof value === "string" && OHM_DATE.test(value);
@@ -62,23 +80,36 @@ describe("the WWII Europe Timeline data file", () => {
     expect(features.length).toBeGreaterThan(0);
   });
 
-  it("marks every feature as a Country", () => {
+  it("marks every feature as a Country or a place", () => {
     expect(
       offenders(
         (feature) =>
-          feature.type === "Feature" && feature.properties?.kind === "country",
+          feature.type === "Feature" &&
+          (feature.properties?.kind === "country" ||
+            feature.properties?.kind === "place"),
         (feature) => feature.properties?.kind,
       ),
     ).toEqual([]);
   });
 
-  it("gives every feature a Polygon or MultiPolygon geometry", () => {
+  it("gives every Country a Polygon or MultiPolygon geometry", () => {
     expect(
       offenders(
         (feature) =>
           feature.geometry?.type === "Polygon" ||
           feature.geometry?.type === "MultiPolygon",
         (feature) => feature.geometry?.type,
+        countries,
+      ),
+    ).toEqual([]);
+  });
+
+  it("gives every place a Point geometry", () => {
+    expect(
+      offenders(
+        (feature) => feature.geometry?.type === "Point",
+        (feature) => feature.geometry?.type,
+        places,
       ),
     ).toEqual([]);
   });
@@ -102,7 +133,7 @@ describe("the WWII Europe Timeline data file", () => {
     ).toEqual([]);
   });
 
-  it("gives every feature a fill index that points into the fill palette", () => {
+  it("gives every Country a fill index that points into the fill palette", () => {
     expect(
       offenders(
         (feature) => {
@@ -114,6 +145,7 @@ describe("the WWII Europe Timeline data file", () => {
           );
         },
         (feature) => feature.properties?.fill,
+        countries,
       ),
     ).toEqual([]);
   });
@@ -127,7 +159,7 @@ describe("the WWII Europe Timeline data file", () => {
     ).toEqual([]);
   });
 
-  it("gives every feature an English name", () => {
+  it("gives every Country an English name", () => {
     expect(
       offenders(
         (feature) => {
@@ -135,6 +167,46 @@ describe("the WWII Europe Timeline data file", () => {
           return typeof name === "string" && name.trim() !== "";
         },
         (feature) => feature.properties?.nameEn,
+        countries,
+      ),
+    ).toEqual([]);
+  });
+
+  it("gives every place a Historical Name", () => {
+    expect(
+      offenders(
+        (feature) => {
+          const name = feature.properties?.historicalName;
+          return typeof name === "string" && name.trim() !== "";
+        },
+        (feature) => feature.properties?.historicalName,
+        places,
+      ),
+    ).toEqual([]);
+  });
+
+  it("lists every place's Alternate Names as an array of names", () => {
+    expect(
+      offenders(
+        (feature) => {
+          const names = feature.properties?.alternateNames;
+          return (
+            Array.isArray(names) &&
+            names.every((name) => typeof name === "string" && name !== "")
+          );
+        },
+        (feature) => feature.properties?.alternateNames,
+        places,
+      ),
+    ).toEqual([]);
+  });
+
+  it("gives every place the placeId it shares with its other versions", () => {
+    expect(
+      offenders(
+        (feature) => Number.isInteger(feature.properties?.placeId),
+        (feature) => feature.properties?.placeId,
+        places,
       ),
     ).toEqual([]);
   });
@@ -152,10 +224,63 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
     if (!breakpoint) {
       throw new Error(`No WWII Europe Breakpoint labelled "${label}"`);
     }
-    return snapshotOn(data as TimelineData, breakpoint.date).features.map(
-      ({ properties }) => properties.nameEn,
-    );
+    return snapshotOn(data as TimelineData, breakpoint.date)
+      .features.filter(isCountry)
+      .map(({ properties }) => properties.nameEn);
   }
+
+  /** The places on the Breakpoint with this label. */
+  function placesAt(label: string): PlaceProperties[] {
+    const breakpoint = breakpoints.find((entry) => entry.label === label);
+    if (!breakpoint) {
+      throw new Error(`No WWII Europe Breakpoint labelled "${label}"`);
+    }
+    return snapshotOn(data as TimelineData, breakpoint.date)
+      .features.filter(isPlace)
+      .map(({ properties }) => properties);
+  }
+
+  const labelsOnEveOfWar = () => placesAt("Eve of war").map(placeLabel);
+
+  function lwowOnEveOfWar(): PlaceProperties {
+    const lwow = placesAt("Eve of war").find(
+      ({ historicalName }) => historicalName === "Lwów",
+    );
+    if (!lwow) {
+      throw new Error("No Lwów on the eve of war");
+    }
+    return lwow;
+  }
+
+  it("labels Breslau with its Modern Name on the eve of war", () => {
+    expect(labelsOnEveOfWar()).toContain("Breslau (Wrocław)");
+  });
+
+  it("labels Danzig with its Modern Name on the eve of war", () => {
+    expect(labelsOnEveOfWar()).toContain("Danzig (Gdańsk)");
+  });
+
+  it("labels Warszawa with no Modern Name, since it has not changed", () => {
+    expect(labelsOnEveOfWar()).toContain("Warszawa");
+  });
+
+  it("names Lwów Lviv today", () => {
+    expect(lwowOnEveOfWar().modernName).toBe("Lviv");
+  });
+
+  it("lists Lemberg among Lwów's Alternate Names", () => {
+    expect(lwowOnEveOfWar().alternateNames).toContain("Lemberg");
+  });
+
+  it("shows more places at each zoom from 4 to 7 on the eve of war", () => {
+    const minZooms = placesAt("Eve of war").map(placeMinZoom);
+    const shownAt = [4, 5, 6, 7].map(
+      (zoom) => minZooms.filter((minZoom) => minZoom <= zoom).length,
+    );
+
+    const growth = shownAt.slice(1).map((count, i) => count - shownAt[i]);
+    expect(growth.every((added) => added > 0)).toBe(true);
+  });
 
   it("shows Poland on the eve of war", () => {
     expect(countriesAt("Eve of war")).toContain("Poland");
