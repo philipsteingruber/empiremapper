@@ -33,8 +33,9 @@ export function TimelineBar({
   return (
     // The bar spans the map's width, so only its controls take the pointer;
     // the gaps around them still drag the map. Right margin clears the
-    // attribution button.
-    <div className="pointer-events-none absolute inset-x-3 top-3 mr-9 flex flex-col items-start gap-2">
+    // collapsed credits button. On phones the open credits span the width,
+    // so the bar sits below them until they collapse (see ModernMap).
+    <div className="pointer-events-none absolute inset-x-3 top-3 mr-9 flex flex-col items-start gap-2 transition-[top] max-sm:top-[calc(var(--expanded-credits-bottom,0px)+0.75rem)]">
       <Select
         value={timeline.id}
         items={timelines.map(({ id, name }) => ({ value: id, label: name }))}

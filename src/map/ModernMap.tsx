@@ -21,6 +21,37 @@ setWorkerUrl(workerUrl);
 
 const BASEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 
+/**
+ * The OSM attribution guidelines require the map's credits to show in full
+ * when it opens; MapLibre collapses them to an (i) button on the first drag.
+ * While they are open, this publishes where they end as
+ * `--expanded-credits-bottom` on the map's wrapper (0px once collapsed), so
+ * controls can sit below them instead of under them. Returns a function that
+ * stops tracking.
+ */
+function trackExpandedCredits(container: HTMLElement): () => void {
+  const credits = container.querySelector<HTMLElement>(
+    ".maplibregl-ctrl-attrib",
+  );
+  const wrapper = container.parentElement;
+  if (!credits || !wrapper) {
+    return () => {};
+  }
+  // Collapsing or expanding the credits changes their size.
+  const observer = new ResizeObserver(() => {
+    const expanded = credits.classList.contains("maplibregl-compact-show");
+    const bottom =
+      credits.getBoundingClientRect().bottom -
+      container.getBoundingClientRect().top;
+    wrapper.style.setProperty(
+      "--expanded-credits-bottom",
+      expanded ? `${Math.ceil(bottom)}px` : "0px",
+    );
+  });
+  observer.observe(credits);
+  return () => observer.disconnect();
+}
+
 interface ModernMapProps {
   /** Where the map starts. Read once, when the map is created. */
   initialView: HomeView;
@@ -77,6 +108,7 @@ export function ModernMap({ initialView, onLoad, children }: ModernMapProps) {
     // Top-right: on phones the attribution spans the bottom edge, where the
     // card and Snapshot panel sit.
     map.addControl(new AttributionControl({ compact: true }), "top-right");
+    const stopTrackingCredits = trackExpandedCredits(container);
 
     const teardown = new AbortController();
     map.once("load", () => {
@@ -87,6 +119,7 @@ export function ModernMap({ initialView, onLoad, children }: ModernMapProps) {
 
     return () => {
       teardown.abort();
+      stopTrackingCredits();
       map.remove();
     };
   }, []);
