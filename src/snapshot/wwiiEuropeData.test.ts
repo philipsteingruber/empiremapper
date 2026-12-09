@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import raw from "../../public/data/wwii-europe.geojson?raw";
+import { TIMELINES } from "@/timeline/timelines";
 import { SNAPSHOT_FILL_PALETTE } from "./fillPalette.ts";
+import type { TimelineData } from "./snapshotFeature.ts";
+import { snapshotOn } from "./snapshotOn.ts";
 
 /**
  * Checks the committed WWII Europe data file (ADR 0003) against the Snapshot
@@ -134,5 +137,31 @@ describe("the WWII Europe Timeline data file", () => {
         (feature) => feature.properties?.nameEn,
       ),
     ).toEqual([]);
+  });
+});
+
+describe("the WWII Europe data at its Timeline's Breakpoints", () => {
+  const breakpoints = TIMELINES.ok
+    ? (TIMELINES.timelines.find(({ id }) => id === "wwii-europe")
+        ?.breakpoints ?? [])
+    : [];
+
+  /** The Countries on the Breakpoint with this label; the file passed its checks above. */
+  function countriesAt(label: string): string[] {
+    const breakpoint = breakpoints.find((entry) => entry.label === label);
+    if (!breakpoint) {
+      throw new Error(`No WWII Europe Breakpoint labelled "${label}"`);
+    }
+    return snapshotOn(data as TimelineData, breakpoint.date).features.map(
+      ({ properties }) => properties.nameEn,
+    );
+  }
+
+  it("shows Poland on the eve of war", () => {
+    expect(countriesAt("Eve of war")).toContain("Poland");
+  });
+
+  it("shows no Poland once it is partitioned", () => {
+    expect(countriesAt("Poland partitioned")).not.toContain("Poland");
   });
 });

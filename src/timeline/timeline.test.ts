@@ -30,7 +30,7 @@ function parseError(json: unknown): string {
 }
 
 describe("parseTimeline", () => {
-  it("reads a well-formed file into a Timeline named after the file", () => {
+  it("reads a well-formed file into a Timeline whose id is the file name", () => {
     expect(parseTimeline(FILE, timelineFile())).toEqual({
       id: "test-timeline",
       name: "Test Timeline",

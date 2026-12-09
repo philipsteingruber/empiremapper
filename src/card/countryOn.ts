@@ -1,6 +1,6 @@
 import type {
   SnapshotFeatureProperties,
-  TimelineData,
+  Snapshot,
 } from "@/snapshot/snapshotFeature";
 
 /**
@@ -10,7 +10,7 @@ import type {
  * Null when the Country is not on the Snapshot at all.
  */
 export function countryOn(
-  snapshot: TimelineData,
+  snapshot: Snapshot,
   country: SnapshotFeatureProperties,
 ): SnapshotFeatureProperties | null {
   const properties = snapshot.features.map((feature) => feature.properties);

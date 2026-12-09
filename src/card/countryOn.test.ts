@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { isoDate } from "@/date/isoDate";
 import type {
+  Snapshot,
   SnapshotFeature,
   SnapshotFeatureProperties,
   TimelineData,
 } from "@/snapshot/snapshotFeature";
+import { snapshotOn } from "@/snapshot/snapshotOn";
 import { countryOn } from "./countryOn.ts";
 
 function country(
@@ -24,8 +27,9 @@ function country(
   };
 }
 
-function snapshot(...countries: SnapshotFeatureProperties[]): TimelineData {
-  return {
+/** A Snapshot showing the given Countries, all of which exist on its date. */
+function snapshot(...countries: SnapshotFeatureProperties[]): Snapshot {
+  const data: TimelineData = {
     type: "FeatureCollection",
     features: countries.map((properties): SnapshotFeature => ({
       type: "Feature",
@@ -33,6 +37,7 @@ function snapshot(...countries: SnapshotFeatureProperties[]): TimelineData {
       properties,
     })),
   };
+  return snapshotOn(data, isoDate("1939-08-31"));
 }
 
 const reich1939 = country(1, "German Reich", "Q1206012");

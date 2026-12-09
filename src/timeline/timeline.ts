@@ -1,7 +1,8 @@
+import { type IsoDate, isIsoDate } from "@/date/isoDate";
+
 /** A date in a Timeline that has a short label: a shortcut to its Snapshot. */
 export interface Breakpoint {
-  /** An ISO `YYYY-MM-DD` date. */
-  date: string;
+  date: IsoDate;
   /** Such as "Eve of war". Some Breakpoints are only a date. */
   label?: string;
 }
@@ -33,26 +34,6 @@ export class TimelineFileError extends Error {
   }
 }
 
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** Whether a string is a real calendar date such as 1939-08-31 (not 1939-02-30). */
-function isIsoDate(value: unknown): value is string {
-  if (typeof value !== "string") {
-    return false;
-  }
-  const match = ISO_DATE.exec(value);
-  if (!match) {
-    return false;
-  }
-  const [, year, month, day] = match.map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -61,7 +42,11 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
 }
 
-function isNumberBetween(value: unknown, min: number, max: number): boolean {
+function isNumberBetween(
+  value: unknown,
+  min: number,
+  max: number,
+): value is number {
   return (
     typeof value === "number" &&
     Number.isFinite(value) &&
@@ -93,7 +78,7 @@ function parseHomeView(
   if (!isNumberBetween(zoom, 0, 22)) {
     fail(`homeView.zoom must be a number from 0 to 22, got ${shown(zoom)}`);
   }
-  return { center: [center[0], center[1]], zoom: zoom as number };
+  return { center: [center[0], center[1]], zoom };
 }
 
 function parseBreakpoints(
@@ -103,6 +88,7 @@ function parseBreakpoints(
   if (!Array.isArray(value) || value.length === 0) {
     fail(`breakpoints must be a non-empty list, got ${shown(value)}`);
   }
+  let previousDate: IsoDate | null = null;
   return value.map((entry: unknown, index) => {
     const at = `breakpoints[${index}]`;
     if (!isRecord(entry)) {
@@ -111,11 +97,11 @@ function parseBreakpoints(
     if (!isIsoDate(entry.date)) {
       fail(`${at}.date must be a YYYY-MM-DD date, got ${shown(entry.date)}`);
     }
-    const previous: unknown = index > 0 ? value[index - 1] : undefined;
-    // ISO dates sort as strings; the previous entry was checked already.
-    if (isRecord(previous) && (previous.date as string) >= entry.date) {
-      fail(`${at}.date ${entry.date} must come after ${String(previous.date)}`);
+    // IsoDates sort as strings.
+    if (previousDate !== null && previousDate >= entry.date) {
+      fail(`${at}.date ${entry.date} must come after ${previousDate}`);
     }
+    previousDate = entry.date;
     if (entry.label === undefined) {
       return { date: entry.date };
     }
@@ -153,4 +139,9 @@ export function parseTimeline(file: string, json: unknown): Timeline {
     homeView: parseHomeView(homeView, fail),
     breakpoints: parseBreakpoints(breakpoints, fail),
   };
+}
+
+/** The date a Timeline opens at: its first Breakpoint's. */
+export function openingDate(timeline: Timeline): IsoDate {
+  return timeline.breakpoints[0].date;
 }

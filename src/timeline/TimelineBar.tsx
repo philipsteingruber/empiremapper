@@ -1,4 +1,5 @@
-import { formatDate } from "@/card/formatValidity";
+import { formatDate } from "@/date/formatDate";
+import type { IsoDate } from "@/date/isoDate";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import {
   Select,
@@ -15,8 +16,8 @@ interface TimelineBarProps {
   timeline: Timeline;
   onTimelineChange: (timeline: Timeline) => void;
   /** The date of the Snapshot on show. */
-  date: string;
-  onDateChange: (date: string) => void;
+  date: IsoDate;
+  onDateChange: (date: IsoDate) => void;
 }
 
 /**
@@ -69,9 +70,11 @@ export function TimelineBar({
           value={[date]}
           onValueChange={(value: string[]) => {
             // Tapping the chip on show would empty the group; keep it on.
-            const [chosen] = value;
+            const chosen = timeline.breakpoints.find(
+              (breakpoint) => breakpoint.date === value[0],
+            );
             if (chosen) {
-              onDateChange(chosen);
+              onDateChange(chosen.date);
             }
           }}
         >

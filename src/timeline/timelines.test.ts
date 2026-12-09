@@ -1,7 +1,4 @@
 import { describe, expect, it } from "vitest";
-import raw from "../../public/data/wwii-europe.geojson?raw";
-import type { TimelineData } from "@/snapshot/snapshotFeature";
-import { snapshotOn } from "@/snapshot/snapshotOn";
 import { readTimelines, TIMELINES } from "./timelines.ts";
 
 function timelineFile(name: string) {
@@ -53,14 +50,6 @@ describe("the WWII Europe Timeline", () => {
   const timeline = TIMELINES.ok
     ? TIMELINES.timelines.find(({ id }) => id === "wwii-europe")
     : undefined;
-  const data = JSON.parse(raw) as TimelineData;
-
-  function countriesOn(date: string): string[] {
-    return snapshotOn(data, date).features.map(
-      ({ properties }) => properties.nameEn,
-    );
-  }
-
   it("draws on the WWII Europe data file", () => {
     expect(timeline?.dataFile).toBe("wwii-europe.geojson");
   });
@@ -86,13 +75,5 @@ describe("the WWII Europe Timeline", () => {
       "1945-05-08",
       "1946-01-01",
     ]);
-  });
-
-  it("shows Poland on the eve of war", () => {
-    expect(countriesOn("1939-08-31")).toContain("Poland");
-  });
-
-  it("shows no Poland once it is partitioned", () => {
-    expect(countriesOn("1939-12-31")).not.toContain("Poland");
   });
 });
