@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Timeline } from "./timeline";
+import { TimeSlider } from "./TimeSlider";
 
 interface TimelineBarProps {
   timelines: Timeline[];
@@ -21,8 +22,9 @@ interface TimelineBarProps {
 }
 
 /**
- * The top bar: which Timeline is open, and its Breakpoints as a scrollable
- * row of chips, one of which is the Snapshot on show.
+ * The top bar: which Timeline is open, a time slider for any date in it
+ * (desktop only), and its Breakpoints as a scrollable row of chips. The chip
+ * for the Snapshot on show is pressed; between Breakpoints none is.
  */
 export function TimelineBar({
   timelines,
@@ -61,6 +63,7 @@ export function TimelineBar({
           ))}
         </SelectContent>
       </Select>
+      <TimeSlider timeline={timeline} date={date} onDateChange={onDateChange} />
       <ScrollArea className="pointer-events-auto max-w-full rounded-lg bg-background shadow-sm">
         <ToggleGroup
           aria-label="Breakpoints"
