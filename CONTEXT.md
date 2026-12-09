@@ -37,7 +37,7 @@ Any other name a place was known by on a Snapshot's date, such as the German Lem
 _Avoid_: Exonym, alias, German name
 
 **Place Search**:
-Finding a place by any name it has ever had, including its Modern Name, for example finding Lviv by typing "Lemberg". The result is always shown on the current Snapshot, never by changing the date. Names from other periods appear only on the place's card.
+Finding a place by any name it has ever had, including its Modern Name, for example finding Lviv by typing "Lemberg". The result is always shown on the current Snapshot, never by changing the date. Names from other periods never appear on the map's labels: only on the place's card, and beneath a search result when it was found by one.
 _Avoid_: Lookup, geocoding
 
 **Modern Name**:

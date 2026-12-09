@@ -3,6 +3,7 @@ import raw from "../../public/data/wwii-europe.geojson?raw";
 import { TIMELINES } from "@/timeline/timelines";
 import { SNAPSHOT_FILL_PALETTE } from "./fillPalette.ts";
 import { PLACE_ZOOMS, placeMinZoom } from "@/map/placeMinZoom";
+import { searchPlaces } from "@/search/searchPlaces";
 import { placeLabel } from "./placeLabel.ts";
 import {
   isCountry,
@@ -230,13 +231,17 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
         ?.breakpoints ?? [])
     : [];
 
-  /** The Snapshot at the Breakpoint with this label; the file passed its checks above. */
-  function snapshotAt(label: string) {
+  function dateAt(label: string) {
     const breakpoint = breakpoints.find((entry) => entry.label === label);
     if (!breakpoint) {
       throw new Error(`No WWII Europe Breakpoint labelled "${label}"`);
     }
-    return snapshotOn(data as TimelineData, breakpoint.date);
+    return breakpoint.date;
+  }
+
+  /** The Snapshot at the Breakpoint with this label; the file passed its checks above. */
+  function snapshotAt(label: string) {
+    return snapshotOn(data as TimelineData, dateAt(label));
   }
 
   function countriesAt(label: string): string[] {
@@ -281,6 +286,28 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
 
   it("lists Lemberg among Lwów's names from other periods", () => {
     expect(lwowOnEveOfWar().otherPeriodNames).toContain("Lemberg");
+  });
+
+  /** The Historical Names Place Search lists on the eve of war, best first. */
+  function searchOnEveOfWar(query: string): string[] {
+    return searchPlaces(data as TimelineData, dateAt("Eve of war"), query).map(
+      ({ place }) => place.historicalName,
+    );
+  }
+
+  it.each(["Lemberg", "Lwów", "lwow", "Lviv"])(
+    "finds Lwów first on the eve of war when searching %s",
+    (query) => {
+      expect(searchOnEveOfWar(query)[0]).toBe("Lwów");
+    },
+  );
+
+  it("finds Stalingrad on the eve of war by its Modern Name, Volgograd", () => {
+    expect(searchOnEveOfWar("Volgograd")[0]).toBe("Stalingrad");
+  });
+
+  it("finds no place for a name no place has had", () => {
+    expect(searchOnEveOfWar("Atlantis")).toEqual([]);
   });
 
   it("brings in new places at every place zoom level on the eve of war", () => {
