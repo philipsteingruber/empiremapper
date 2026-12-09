@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { dateOfDay, dayNumber } from "./dayNumber.ts";
+import {
+  dayNumber,
+  isoDateFromDayNumber,
+  wholeDayNumber,
+} from "./dayNumber.ts";
 import { isoDate } from "./isoDate.ts";
 
 describe("dayNumber", () => {
@@ -16,13 +20,22 @@ describe("dayNumber", () => {
   });
 });
 
-describe("dateOfDay", () => {
+describe("wholeDayNumber", () => {
+  it("rounds a fractional slider value to the nearest day", () => {
+    const day = dayNumber(isoDate("1941-05-15"));
+    expect(wholeDayNumber(day + 0.4)).toBe(day);
+  });
+});
+
+describe("isoDateFromDayNumber", () => {
   it("returns the date a day number was counted from", () => {
     const date = isoDate("1941-05-15");
-    expect(dateOfDay(dayNumber(date))).toBe(date);
+    expect(isoDateFromDayNumber(dayNumber(date))).toBe(date);
   });
 
-  it("pads month and day to two digits", () => {
-    expect(dateOfDay(dayNumber(isoDate("1940-01-05")))).toBe("1940-01-05");
+  it("writes single-digit months and days with a leading zero", () => {
+    expect(isoDateFromDayNumber(dayNumber(isoDate("1940-01-05")))).toBe(
+      "1940-01-05",
+    );
   });
 });

@@ -1,9 +1,21 @@
-import { dateOfDay, dayNumber } from "@/date/dayNumber";
+import {
+  dayNumber,
+  isoDateFromDayNumber,
+  wholeDayNumber,
+} from "@/date/dayNumber";
 import { formatDate } from "@/date/formatDate";
 import type { IsoDate } from "@/date/isoDate";
 import { Slider } from "@/components/ui/slider";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { chosenDay, sliderScale } from "./sliderScale";
 import type { Timeline } from "./timeline";
-import { sliderRange, sliderTicks } from "./sliderScale";
+
+/** Page Up and Page Down move about a month. */
+const DAYS_PER_LARGE_STEP = 30;
 
 interface TimeSliderProps {
   timeline: Timeline;
@@ -17,47 +29,56 @@ interface TimeSliderProps {
  * marked as ticks. Desktop only: phones choose dates by chip.
  */
 export function TimeSlider({ timeline, date, onDateChange }: TimeSliderProps) {
-  const { min, max } = sliderRange(timeline);
-  const ticks = sliderTicks(timeline);
+  const scale = sliderScale(timeline);
+  const day = dayNumber(date);
 
   return (
     <div className="pointer-events-auto w-full max-w-3xl rounded-lg bg-background px-4 pt-3 pb-1 shadow-sm max-sm:hidden">
       <Slider
         aria-label="Snapshot date"
-        min={min}
-        max={max}
+        min={scale.trackMin}
+        max={scale.trackMax}
         step={1}
-        largeStep={30}
-        value={[dayNumber(date)]}
+        largeStep={DAYS_PER_LARGE_STEP}
+        value={[day]}
         onValueChange={(value) => {
-          const day = typeof value === "number" ? value : value[0];
+          const next = chosenDay(
+            scale,
+            typeof value === "number" ? value : value[0],
+          );
           // The slider reports every move, even back onto the date on show.
-          if (day !== dayNumber(date)) {
-            onDateChange(dateOfDay(day));
+          if (next !== day) {
+            onDateChange(isoDateFromDayNumber(next));
           }
         }}
-        getAriaValueText={(_, value) => formatDate(dateOfDay(value))}
+        getAriaValueText={(_, value) =>
+          formatDate(isoDateFromDayNumber(wholeDayNumber(value)))
+        }
       />
-      {/* Inset by the thumb's radius, where the slider's ends sit. */}
+      {/* Screen readers get the Breakpoints from the chips, so the ticks are
+          for the eye only. Inset by the thumb's radius, where the track's
+          ends sit under the slider's edge alignment. */}
       <div aria-hidden className="relative mx-1.5 h-9">
-        {ticks.map((tick) => (
-          <div
-            key={tick.date}
-            title={tick.title}
-            className="absolute top-0 flex -translate-x-1/2 flex-col items-center"
-            style={{ left: `${tick.position * 100}%` }}
-          >
-            <span
-              className={
-                tick.row === 0
-                  ? "h-1.5 w-px bg-foreground/50"
-                  : "h-5 w-px bg-foreground/30"
-              }
-            />
-            <span className="text-[0.6875rem] leading-none whitespace-nowrap text-muted-foreground">
-              {tick.dateLabel}
-            </span>
-          </div>
+        {scale.ticks.map((tick) => (
+          <Tooltip key={tick.date}>
+            <TooltipTrigger
+              render={<div />}
+              className="absolute top-0 flex -translate-x-1/2 flex-col items-center"
+              style={{ left: `${tick.position * 100}%` }}
+            >
+              <span
+                className={
+                  tick.row === 0
+                    ? "h-1.5 w-px bg-foreground/50"
+                    : "h-5 w-px bg-foreground/30"
+                }
+              />
+              <span className="text-[0.6875rem] leading-none whitespace-nowrap text-muted-foreground">
+                {tick.dateLabel}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{tick.fullLabel}</TooltipContent>
+          </Tooltip>
         ))}
       </div>
     </div>
