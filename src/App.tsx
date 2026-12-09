@@ -15,9 +15,13 @@ import {
 } from "@/map/snapshotLayers";
 import { onSnapshotPointer } from "@/map/snapshotPointer";
 import { loadTimelineData } from "@/snapshot/loadTimelineData";
-import type { TimelineData } from "@/snapshot/snapshotFeature";
+import type { Snapshot, TimelineData } from "@/snapshot/snapshotFeature";
 import { SnapshotControls } from "@/snapshot/SnapshotControls";
-import { EMPTY_SNAPSHOT, snapshotOn } from "@/snapshot/snapshotOn";
+import {
+  EMPTY_SNAPSHOT,
+  sameFeatures,
+  snapshotOn,
+} from "@/snapshot/snapshotOn";
 import { openingDate, type Timeline } from "@/timeline/timeline";
 import { TimelineBar } from "@/timeline/TimelineBar";
 import { TIMELINES } from "@/timeline/timelines";
@@ -55,6 +59,9 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
   const teardownRef = useRef<AbortSignal | null>(null);
   // The load for the open Timeline, cancelled if another is opened first.
   const loadRef = useRef<AbortController | null>(null);
+  // The Snapshot on the map, and the one waiting for the next frame.
+  const drawnRef = useRef<Snapshot>(EMPTY_SNAPSHOT);
+  const pendingRef = useRef<Snapshot | null>(null);
 
   const [timeline, setTimeline] = useState(timelines[0]);
   // Data arrives after the map loads, possibly after a chip or the opacity slider
@@ -66,6 +73,32 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
     useStateWithRef(INITIAL_OPACITY);
   const [error, setError] = useState<string | null>(null);
   const card = useCountryCard(CAN_HOVER);
+
+  /**
+   * Puts a Snapshot on the map at the next frame. Dragging the time slider
+   * asks for one per day passed, so asks within a frame collapse into the
+   * last, and a Snapshot with the same features as the one drawn is skipped.
+   */
+  function drawSnapshot(map: MapLibreMap, snapshot: Snapshot) {
+    const frameAlreadyAsked = pendingRef.current !== null;
+    pendingRef.current = snapshot;
+    if (frameAlreadyAsked) {
+      return;
+    }
+    requestAnimationFrame(() => {
+      const next = pendingRef.current;
+      pendingRef.current = null;
+      if (
+        !next ||
+        teardownRef.current?.aborted ||
+        sameFeatures(drawnRef.current, next)
+      ) {
+        return;
+      }
+      drawnRef.current = next;
+      replaceSnapshot(map, next);
+    });
+  }
 
   async function loadData(map: MapLibreMap, next: Timeline) {
     const teardown = teardownRef.current;
@@ -82,7 +115,7 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
         return;
       }
       dataRef.current = data;
-      replaceSnapshot(map, snapshotOn(data, dateRef.current));
+      drawSnapshot(map, snapshotOn(data, dateRef.current));
     } catch (loadError) {
       if (signal.aborted) {
         return;
@@ -109,7 +142,7 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
       return;
     }
     const snapshot = snapshotOn(dataRef.current, next);
-    replaceSnapshot(map, snapshot);
+    drawSnapshot(map, snapshot);
     // The card follows its Country to its version on the new date, and
     // closes if the Country no longer exists then.
     if (card.country) {
@@ -132,7 +165,7 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
     const map = mapRef.current;
     if (map) {
       map.jumpTo(next.homeView);
-      replaceSnapshot(map, EMPTY_SNAPSHOT);
+      drawSnapshot(map, EMPTY_SNAPSHOT);
       void loadData(map, next);
     }
   }

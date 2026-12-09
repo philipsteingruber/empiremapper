@@ -40,6 +40,9 @@ export function TimeSlider({ timeline, date, onDateChange }: TimeSliderProps) {
         max={scale.trackMax}
         step={1}
         largeStep={DAYS_PER_LARGE_STEP}
+        // The thumb's centre sits on its day even at the track's ends, so the
+        // ticks below line up with it whatever the thumb's size.
+        thumbAlignment="center"
         value={[day]}
         onValueChange={(value) => {
           const next = chosenDay(
@@ -56,9 +59,9 @@ export function TimeSlider({ timeline, date, onDateChange }: TimeSliderProps) {
         }
       />
       {/* Screen readers get the Breakpoints from the chips, so the ticks are
-          for the eye only. Inset by the thumb's radius, where the track's
-          ends sit under the slider's edge alignment. */}
-      <div aria-hidden className="relative mx-1.5 h-9">
+          for the eye only. They span the track's full width, as the thumb's
+          centre does. */}
+      <div aria-hidden className="relative h-9">
         {scale.ticks.map((tick) => (
           <Tooltip key={tick.date}>
             <TooltipTrigger

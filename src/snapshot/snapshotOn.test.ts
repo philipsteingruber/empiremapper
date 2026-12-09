@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isoDate } from "@/date/isoDate";
 import type { SnapshotFeature, TimelineData } from "./snapshotFeature.ts";
-import { snapshotOn } from "./snapshotOn.ts";
+import { sameFeatures, snapshotOn } from "./snapshotOn.ts";
 
 function country(nameEn: string, start: string, end: string): SnapshotFeature {
   return {
@@ -41,5 +41,46 @@ describe("snapshotOn", () => {
       poland,
       slovakia,
     ]);
+  });
+});
+
+describe("sameFeatures", () => {
+  const danzig = country("Free City of Danzig", "1920-11-15", "1939-09-02");
+  const poland = country("Poland", "1918-11-11", "1939-09-28");
+  const data: TimelineData = {
+    type: "FeatureCollection",
+    features: [danzig, poland],
+  };
+
+  it("treats two dates with the same Countries as the same Snapshot", () => {
+    expect(
+      sameFeatures(
+        snapshotOn(data, isoDate("1939-08-30")),
+        snapshotOn(data, isoDate("1939-08-31")),
+      ),
+    ).toBe(true);
+  });
+
+  it("tells apart Snapshots where a Country has ended", () => {
+    expect(
+      sameFeatures(
+        snapshotOn(data, isoDate("1939-09-01")),
+        snapshotOn(data, isoDate("1939-09-02")),
+      ),
+    ).toBe(false);
+  });
+
+  it("tells apart Snapshots where one Country gives way to another", () => {
+    const germanDanzig = country("German Reich", "1939-09-02", "1945-05-08");
+    const swapped: TimelineData = {
+      type: "FeatureCollection",
+      features: [danzig, germanDanzig],
+    };
+    expect(
+      sameFeatures(
+        snapshotOn(swapped, isoDate("1939-09-01")),
+        snapshotOn(swapped, isoDate("1939-09-02")),
+      ),
+    ).toBe(false);
   });
 });
