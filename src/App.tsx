@@ -15,7 +15,10 @@ import {
   replaceSnapshot,
   setSnapshotOpacity,
 } from "@/map/snapshotLayers";
+import { placeMinZoom } from "@/map/placeMinZoom";
 import { onSnapshotPointer } from "@/map/snapshotPointer";
+import { PlaceSearch } from "@/search/PlaceSearch";
+import { searchPlaces, type PlaceResult } from "@/search/searchPlaces";
 import { loadTimelineData } from "@/snapshot/loadTimelineData";
 import {
   isPlace,
@@ -179,6 +182,35 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
     }
   }
 
+  /** Place Search over the Snapshot on show; nothing while the data loads. */
+  function searchPlacesNow(query: string): PlaceResult[] {
+    const data = dataRef.current;
+    return data ? searchPlaces(data, snapshotOn(data, date), query) : [];
+  }
+
+  /**
+   * Flies to a place found by Place Search and opens its card. The date
+   * never changes; the map zooms in far enough for the place to be drawn.
+   */
+  function handlePlaceChosen(place: PlaceProperties) {
+    const map = mapRef.current;
+    const data = dataRef.current;
+    const feature = data
+      ? snapshotOn(data, dateRef.current)
+          .features.filter(isPlace)
+          .find(({ properties }) => properties.id === place.id)
+      : undefined;
+    if (!map || !feature) {
+      return;
+    }
+    const [lng, lat] = feature.geometry.coordinates;
+    map.flyTo({
+      center: [lng, lat],
+      zoom: Math.max(map.getZoom(), placeMinZoom(place)),
+    });
+    card.select(place);
+  }
+
   /** Opens a Timeline at its first Breakpoint and home view. */
   function handleTimelineChange(next: Timeline) {
     setTimeline(next);
@@ -209,7 +241,9 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
         onTimelineChange={handleTimelineChange}
         date={date}
         onDateChange={handleDateChange}
-      />
+      >
+        <PlaceSearch search={searchPlacesNow} onChoose={handlePlaceChosen} />
+      </TimelineBar>
       {/* The card stacks directly above the panel, so it never covers the legend. */}
       <div className="absolute bottom-3 left-3 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col gap-2">
         {card.subject?.kind === "country" && (
