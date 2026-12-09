@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useRef, useState } from "react";
 import { CountryCard } from "@/card/CountryCard";
+import { countryOn } from "@/card/countryOn";
 import { formatDate } from "@/card/formatValidity";
 import { useCountryCard } from "@/card/useCountryCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -105,8 +106,20 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
   function handleDateChange(next: string) {
     setDateValue(next);
     const map = mapRef.current;
-    if (map && dataRef.current) {
-      replaceSnapshot(map, snapshotOn(dataRef.current, next));
+    if (!map || !dataRef.current) {
+      return;
+    }
+    const snapshot = snapshotOn(dataRef.current, next);
+    replaceSnapshot(map, snapshot);
+    // The card follows its Country to its version on the new date, and
+    // closes if the Country no longer exists then.
+    if (card.country) {
+      const version = countryOn(snapshot, card.country);
+      if (!version) {
+        card.select(null);
+      } else if (version.id !== card.country.id) {
+        card.replace(version);
+      }
     }
   }
 
