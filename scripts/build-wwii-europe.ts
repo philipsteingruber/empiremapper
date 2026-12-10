@@ -17,7 +17,8 @@ import type {
 } from "../src/snapshot/snapshotFeature.ts";
 import { assignFillColors } from "./assignFillColors.ts";
 import { englishWikipediaTitle } from "./englishWikipediaTitle.ts";
-import { datesOf, toCountryFeature } from "./toCountryFeature.ts";
+import { datesOf } from "./ohmRelation.ts";
+import { toCountryFeature } from "./toCountryFeature.ts";
 import { type OhmNode, toPlaceFeatures } from "./toPlaceFeatures.ts";
 import { REGIONS } from "./regions.ts";
 import { toRegionFeature } from "./toRegionFeature.ts";
@@ -132,8 +133,15 @@ async function regions(): Promise<RegionFeature[]> {
     if (!relation) {
       throw new Error(`Region relation ${entry.id} is not in OHM`);
     }
+    // A listed Region that cannot be drawn is a broken list entry or broken
+    // OHM data; dropping it silently would hide that.
     const feature = toRegionFeature(relation, entry, WWII_EUROPE);
-    return feature ? [feature] : [];
+    if (!feature) {
+      throw new Error(
+        `Region relation ${entry.id} is outside the Timeline or has no area`,
+      );
+    }
+    return [feature];
   });
 }
 

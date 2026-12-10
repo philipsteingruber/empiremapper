@@ -1,7 +1,7 @@
 import { type DateRange, isValidDuring } from "../src/snapshot/isValidOn.ts";
 import type { PlaceFeature } from "../src/snapshot/snapshotFeature.ts";
 import { readableName } from "./placeName.ts";
-import { datesOf } from "./toCountryFeature.ts";
+import { datesOf } from "./ohmRelation.ts";
 
 /** An OpenHistoricalMap place node: one version of a place. */
 export interface OhmNode {

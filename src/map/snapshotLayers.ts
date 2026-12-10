@@ -1,4 +1,11 @@
-import type { Feature, MultiPolygon, Point, Polygon, Position } from "geojson";
+import type {
+  Feature,
+  FeatureCollection,
+  MultiPolygon,
+  Point,
+  Polygon,
+  Position,
+} from "geojson";
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -51,8 +58,10 @@ function outlineOpacity(opacity: number): number {
 }
 
 /** A Region's fill is a light tint, so the Countries beneath show through. */
+export const REGION_FILL_OPACITY = 0.4;
+
 function regionFillOpacity(opacity: number): number {
-  return opacity * 0.4;
+  return opacity * REGION_FILL_OPACITY;
 }
 
 /**
@@ -121,10 +130,6 @@ function onLargestPart<P>(
   });
 }
 
-function countryLabelFeatures(snapshot: Snapshot) {
-  return onLargestPart(snapshot.features.filter(isCountry));
-}
-
 /** Regions with their label text worked out. */
 function regionFeatures(snapshot: Snapshot) {
   return snapshot.features.filter(isRegion).map((feature) => ({
@@ -153,13 +158,30 @@ function placeFeatures(snapshot: Snapshot): Feature<Point, DrawnPlace>[] {
   }));
 }
 
-/** The Countries alone: fills and borders have no use for place points. */
-function countryCollection(snapshot: Snapshot) {
+function collection<F extends Feature>(features: F[]): FeatureCollection {
+  return { type: "FeatureCollection", features };
+}
+
+/**
+ * What each Snapshot source holds, shared by drawing and redrawing. Countries
+ * and Regions keep their own sources, since fills and borders have no use
+ * for place points.
+ */
+function sourceData(snapshot: Snapshot): Record<string, FeatureCollection> {
+  const regions = regionFeatures(snapshot);
   return {
-    type: "FeatureCollection" as const,
-    features: snapshot.features.filter(isCountry),
+    [SOURCE]: collection(snapshot.features.filter(isCountry)),
+    [LABEL_SOURCE]: collection(
+      onLargestPart(snapshot.features.filter(isCountry)),
+    ),
+    [REGION_SOURCE]: collection(regions),
+    [REGION_LABEL_SOURCE]: collection(onLargestPart(regions)),
+    [PLACE_SOURCE]: collection(placeFeatures(snapshot)),
   };
 }
+
+const OHM_ATTRIBUTION =
+  '<a href="https://www.openhistoricalmap.org/copyright">OpenHistoricalMap</a>';
 
 /**
  * Places show from their own first zoom on, so zooming in reveals more.
@@ -186,35 +208,14 @@ export function addSnapshot(
   snapshot: Snapshot,
   opacity: number,
 ): void {
-  map.addSource(SOURCE, {
-    type: "geojson",
-    data: countryCollection(snapshot),
-    // OHM data is CC0, so credit is a courtesy rather than a licence term.
-    attribution:
-      '<a href="https://www.openhistoricalmap.org/copyright">OpenHistoricalMap</a>',
-  });
-  map.addSource(LABEL_SOURCE, {
-    type: "geojson",
-    data: {
-      type: "FeatureCollection",
-      features: countryLabelFeatures(snapshot),
-    },
-  });
-  map.addSource(REGION_SOURCE, {
-    type: "geojson",
-    data: { type: "FeatureCollection", features: regionFeatures(snapshot) },
-  });
-  map.addSource(REGION_LABEL_SOURCE, {
-    type: "geojson",
-    data: {
-      type: "FeatureCollection",
-      features: onLargestPart(regionFeatures(snapshot)),
-    },
-  });
-  map.addSource(PLACE_SOURCE, {
-    type: "geojson",
-    data: { type: "FeatureCollection", features: placeFeatures(snapshot) },
-  });
+  for (const [id, data] of Object.entries(sourceData(snapshot))) {
+    map.addSource(id, {
+      type: "geojson",
+      data,
+      // OHM data is CC0, so credit is a courtesy rather than a licence term.
+      ...(id === SOURCE ? { attribution: OHM_ATTRIBUTION } : {}),
+    });
+  }
 
   const beforeModernLabels = firstSymbolLayerId(map);
   map.addLayer(
@@ -349,22 +350,9 @@ export function addSnapshot(
  * Only the data changes, so the map keeps its position and zoom.
  */
 export function replaceSnapshot(map: MapLibreMap, snapshot: Snapshot): void {
-  map.getSource<GeoJSONSource>(SOURCE)?.setData(countryCollection(snapshot));
-  map.getSource<GeoJSONSource>(LABEL_SOURCE)?.setData({
-    type: "FeatureCollection",
-    features: countryLabelFeatures(snapshot),
-  });
-  map.getSource<GeoJSONSource>(REGION_SOURCE)?.setData({
-    type: "FeatureCollection",
-    features: regionFeatures(snapshot),
-  });
-  map.getSource<GeoJSONSource>(REGION_LABEL_SOURCE)?.setData({
-    type: "FeatureCollection",
-    features: onLargestPart(regionFeatures(snapshot)),
-  });
-  map
-    .getSource<GeoJSONSource>(PLACE_SOURCE)
-    ?.setData({ type: "FeatureCollection", features: placeFeatures(snapshot) });
+  for (const [id, data] of Object.entries(sourceData(snapshot))) {
+    map.getSource<GeoJSONSource>(id)?.setData(data);
+  }
 }
 
 /** Fades the whole Snapshot; at 0 only the Modern Map remains. */

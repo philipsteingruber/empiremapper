@@ -1,6 +1,11 @@
-import { type DateRange, isValidDuring } from "../src/snapshot/isValidOn.ts";
+import type { DateRange } from "../src/snapshot/isValidOn.ts";
 import type { RegionFeature } from "../src/snapshot/snapshotFeature.ts";
-import { datesOf, type OhmRelation } from "./toCountryFeature.ts";
+import {
+  areaDuring,
+  datesOf,
+  nameEnOf,
+  type OhmRelation,
+} from "./ohmRelation.ts";
 
 /** An entry in the hand-kept list of Region relations (see regions.ts). */
 export interface RegionEntry {
@@ -15,21 +20,22 @@ export interface RegionEntry {
   start?: string;
 }
 
-/** Turns an OHM relation from the Region list into a Region feature. */
+/**
+ * Turns an OHM relation from the Region list into a Region feature, or null
+ * when the relation is outside the range or assembled into no area.
+ */
 export function toRegionFeature(
   relation: OhmRelation,
   entry: RegionEntry,
   range: DateRange,
 ): RegionFeature | null {
-  const { tags, geometry } = relation;
+  const { tags } = relation;
   const dates = {
     ...datesOf(tags),
     ...(entry.start ? { start: entry.start } : {}),
   };
-  if (!isValidDuring(dates, range)) {
-    return null;
-  }
-  if (geometry.type !== "Polygon" && geometry.type !== "MultiPolygon") {
+  const geometry = areaDuring(relation.geometry, dates, range);
+  if (!geometry) {
     return null;
   }
   return {
@@ -39,7 +45,7 @@ export function toRegionFeature(
       id: relation.id,
       kind: "region",
       ...dates,
-      nameEn: tags["name:en"] ?? tags.name ?? "",
+      nameEn: nameEnOf(tags),
       knownAs: entry.knownAs ?? "",
     },
   };

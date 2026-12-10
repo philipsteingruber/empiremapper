@@ -29,7 +29,7 @@ const POMORSKIE = {
 };
 
 describe("toRegionFeature", () => {
-  it("maps a Region relation's OHM tags onto Region feature properties", () => {
+  it("turns a dated Region relation into a Region feature", () => {
     expect(
       toRegionFeature(relation(POMORSKIE), { id: 2741460 }, WWII_EUROPE),
     ).toEqual({

@@ -367,11 +367,15 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
     );
   });
 
+  it("shows no Reichsgau Sudetenland from VE Day, when it ended", () => {
+    expect(regionsAt("VE Day")).not.toContain("Reichsgau Sudetenland");
+  });
+
   it("shows no Polish Corridor once Poland is partitioned", () => {
     expect(regionsAt("Poland partitioned")).not.toContain("Polish Corridor");
   });
 
-  it("draws one Polish Corridor at a time, even where two versions' OHM dates overlap", () => {
+  it("draws a single Polish Corridor on the Versailles borders", () => {
     expect(
       regionsAt("Versailles borders").filter(
         (label) => label === "Polish Corridor",
