@@ -1,4 +1,5 @@
 import { type IsoDate, isIsoDate } from "@/date/isoDate";
+import { isRecord } from "@/lib/isRecord";
 
 /** A date in a Timeline that has a short label: a shortcut to its Snapshot. */
 export interface Breakpoint {
@@ -7,12 +8,15 @@ export interface Breakpoint {
   label?: string;
 }
 
-/** Where the map goes when a Timeline is opened. */
-export interface HomeView {
+/** Where a map is looking. */
+export interface MapView {
   /** Longitude, then latitude. */
   center: [number, number];
   zoom: number;
 }
+
+/** Where the map goes when a Timeline is opened. */
+export type HomeView = MapView;
 
 /** A named, curated list of Breakpoints for one topic, such as WWII Europe. */
 export interface Timeline {
@@ -32,10 +36,6 @@ export class TimelineFileError extends Error {
     super(`Timeline file ${file}: ${problem}`);
     this.name = "TimelineFileError";
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -59,10 +59,10 @@ function shown(value: unknown): string {
   return value === undefined ? "nothing" : JSON.stringify(value);
 }
 
-function parseHomeView(
+function parseMapView(
   value: unknown,
   fail: (problem: string) => never,
-): HomeView {
+): MapView {
   if (!isRecord(value)) {
     fail(`homeView must be an object, got ${shown(value)}`);
   }
@@ -81,10 +81,10 @@ function parseHomeView(
   return { center: [center[0], center[1]], zoom };
 }
 
-/** `value` as a map position, or null if it is not a valid one. */
-export function asHomeView(value: unknown): HomeView | null {
+/** `value` as a map view, or null if it is not a valid one. */
+export function asMapView(value: unknown): MapView | null {
   try {
-    return parseHomeView(value, (problem) => {
+    return parseMapView(value, (problem) => {
       throw new Error(problem);
     });
   } catch {
@@ -147,7 +147,7 @@ export function parseTimeline(file: string, json: unknown): Timeline {
     id: (file.split("/").pop() ?? file).replace(/\.json$/, ""),
     name,
     dataFile,
-    homeView: parseHomeView(homeView, fail),
+    homeView: parseMapView(homeView, fail),
     breakpoints: parseBreakpoints(breakpoints, fail),
   };
 }
@@ -155,4 +155,15 @@ export function parseTimeline(file: string, json: unknown): Timeline {
 /** The date a Timeline opens at: its first Breakpoint's. */
 export function openingDate(timeline: Timeline): IsoDate {
   return timeline.breakpoints[0].date;
+}
+
+/** The date a Timeline ends at: its last Breakpoint's. */
+export function closingDate(timeline: Timeline): IsoDate {
+  return timeline.breakpoints[timeline.breakpoints.length - 1].date;
+}
+
+/** Whether a date lies between a Timeline's first and last Breakpoints. */
+export function isWithinTimeline(timeline: Timeline, date: IsoDate): boolean {
+  // IsoDates sort as strings.
+  return openingDate(timeline) <= date && date <= closingDate(timeline);
 }

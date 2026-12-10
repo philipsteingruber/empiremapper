@@ -16,6 +16,7 @@ import {
   setSnapshotOpacity,
 } from "@/map/snapshotLayers";
 import { placeMinZoom } from "@/map/placeMinZoom";
+import { viewOf } from "@/map/viewOf";
 import { readLastVisit, writeLastVisit } from "@/reopen/lastVisitStorage";
 import { onSnapshotPointer } from "@/map/snapshotPointer";
 import { PlaceSearch } from "@/search/PlaceSearch";
@@ -81,6 +82,12 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
   const [timeline, timelineRef, setTimelineValue] = useStateWithRef(
     lastVisit.timeline,
   );
+  // Until the map loads, the view it will open at: the saved one, or the
+  // home view of a Timeline opened while it loads.
+  const viewBeforeLoadRef = useRef(lastVisit.view);
+  // The frame that will save the date, so dragging the slider saves at most
+  // once per frame.
+  const saveFrameRef = useRef(0);
   // Data arrives after the map loads, possibly after a chip or the opacity slider
   // changed; the refs hand those latest values to the async load.
   const [date, dateRef, setDateValue] = useStateWithRef(lastVisit.date);
@@ -127,12 +134,12 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
   }
 
   /** Saves where the reader is, so the next visit reopens there. */
-  function saveVisit(map: MapLibreMap) {
-    const { lng, lat } = map.getCenter();
+  function saveVisit() {
+    const map = mapRef.current;
     writeLastVisit({
       timeline: timelineRef.current,
       date: dateRef.current,
-      view: { center: [lng, lat], zoom: map.getZoom() },
+      view: map ? viewOf(map) : viewBeforeLoadRef.current,
     });
   }
 
@@ -164,6 +171,10 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
   function handleMapLoad(map: MapLibreMap, signal: AbortSignal) {
     mapRef.current = map;
     teardownRef.current = signal;
+    // A Timeline opened while the map loaded goes to its own home view.
+    if (viewBeforeLoadRef.current !== lastVisit.view) {
+      map.jumpTo(viewBeforeLoadRef.current);
+    }
     // Drawn empty while the data loads, so the layers exist from the start.
     addSnapshot(map, EMPTY_SNAPSHOT, opacityRef.current);
     onSnapshotPointer(map, {
@@ -172,19 +183,21 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
       placeById,
     });
     // Every pan, zoom, flight and jump ends in moveend.
-    map.on("moveend", () => saveVisit(map));
+    map.on("moveend", saveVisit);
     void loadData(map, timeline);
   }
 
   /** Shows another Snapshot of the open Timeline. Never moves the map. */
   function handleDateChange(next: IsoDate) {
     setDateValue(next);
-    const map = mapRef.current;
-    if (!map) {
-      return;
+    if (!saveFrameRef.current) {
+      saveFrameRef.current = requestAnimationFrame(() => {
+        saveFrameRef.current = 0;
+        saveVisit();
+      });
     }
-    saveVisit(map);
-    if (!dataRef.current) {
+    const map = mapRef.current;
+    if (!map || !dataRef.current) {
       return;
     }
     const snapshot = snapshotOn(dataRef.current, next);
@@ -233,11 +246,16 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
     card.select(null);
     setData(null);
     const map = mapRef.current;
-    if (map) {
-      map.jumpTo(next.homeView);
-      drawSnapshot(map, EMPTY_SNAPSHOT);
-      void loadData(map, next);
+    if (!map) {
+      // No moveend will save it: the map jumps there once it loads.
+      viewBeforeLoadRef.current = next.homeView;
+      saveVisit();
+      return;
     }
+    // Saved by the moveend this jump fires.
+    map.jumpTo(next.homeView);
+    drawSnapshot(map, EMPTY_SNAPSHOT);
+    void loadData(map, next);
   }
 
   function handleOpacityChange(value: number) {

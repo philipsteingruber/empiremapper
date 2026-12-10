@@ -1,7 +1,9 @@
 import { type IsoDate, isIsoDate } from "@/date/isoDate";
+import { isRecord } from "@/lib/isRecord";
 import {
-  asHomeView,
-  type HomeView,
+  asMapView,
+  isWithinTimeline,
+  type MapView,
   openingDate,
   type Timeline,
 } from "@/timeline/timeline";
@@ -10,7 +12,7 @@ import {
 export interface LastVisit {
   timeline: Timeline;
   date: IsoDate;
-  view: HomeView;
+  view: MapView;
 }
 
 /** The stored shape. Bump the version when it changes; older ones are dropped. */
@@ -18,8 +20,7 @@ interface StoredVisit {
   version: 1;
   timelineId: string;
   date: IsoDate;
-  center: [number, number];
-  zoom: number;
+  view: MapView;
 }
 
 export function serializeLastVisit({
@@ -31,8 +32,7 @@ export function serializeLastVisit({
     version: 1,
     timelineId: timeline.id,
     date,
-    center: view.center,
-    zoom: view.zoom,
+    view,
   };
   return JSON.stringify(stored);
 }
@@ -48,10 +48,6 @@ function parseJson(text: string): unknown {
   } catch {
     return null;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -73,15 +69,10 @@ export function parseLastVisit(
   if (!timeline) {
     return fallback;
   }
-  const { breakpoints } = timeline;
-  // IsoDates sort as strings.
   const date =
-    isIsoDate(json.date) &&
-    breakpoints[0].date <= json.date &&
-    json.date <= breakpoints[breakpoints.length - 1].date
+    isIsoDate(json.date) && isWithinTimeline(timeline, json.date)
       ? json.date
       : openingDate(timeline);
-  const view =
-    asHomeView({ center: json.center, zoom: json.zoom }) ?? timeline.homeView;
+  const view = asMapView(json.view) ?? timeline.homeView;
   return { timeline, date, view };
 }

@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { HomeView } from "@/timeline/timeline";
+import type { MapView } from "@/timeline/timeline";
 import { muteModernMap } from "./muteModernMap";
 
 // MapLibre looks for its worker next to its own module, which Vite's
@@ -54,7 +54,7 @@ function trackExpandedCredits(container: HTMLElement): () => void {
 
 interface ModernMapProps {
   /** Where the map starts. Read once, when the map is created. */
-  initialView: HomeView;
+  initialView: MapView;
   /**
    * Called once the Modern Map has loaded, so Snapshot layers can be added on
    * top. The signal aborts when the map is torn down; anything still loading
