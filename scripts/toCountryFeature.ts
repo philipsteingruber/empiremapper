@@ -8,7 +8,11 @@ import {
 } from "./ohmRelation.ts";
 
 /** The admin_level 3 border types that make a relation a Dependency. */
-const DEPENDENCY_BORDER_TYPES = new Set(["protectorate", "colony", "mandate"]);
+export const DEPENDENCY_BORDER_TYPES: ReadonlySet<string> = new Set([
+  "protectorate",
+  "colony",
+  "mandate",
+]);
 
 /**
  * Turns an OHM relation into a Country feature for a Timeline's data file:
@@ -45,8 +49,9 @@ export function toCountryFeature(
       nameNative: tags.name ?? "",
       wikidata: tags.wikidata ?? "",
       wikipedia: tags.wikipedia ?? "",
-      dependency,
-      controlledBy: "",
+      ...(dependency
+        ? { dependency: true, controlledBy: null }
+        : { dependency: false }),
     },
   };
 }

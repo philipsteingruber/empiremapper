@@ -49,7 +49,6 @@ describe("toCountryFeature", () => {
         wikidata: "Q153445",
         wikipedia: "en:Free City of Danzig",
         dependency: false,
-        controlledBy: "",
       },
     });
   });
@@ -111,7 +110,7 @@ describe("toCountryFeature", () => {
     );
   });
 
-  it("rejects an internal subdivision at admin level 3, such as Prussia", () => {
+  it("rejects a subdivision tagged as a state, such as Prussia, rather than a Dependency", () => {
     const prussia = relation({
       admin_level: "3",
       border_type: "state",

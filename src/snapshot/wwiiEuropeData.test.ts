@@ -386,25 +386,32 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
   });
 
   it("records the German Reich as controlling the Protectorate on the eve of war", () => {
-    expect(protectorateOnEveOfWar().controlledBy).toBe("German Reich");
+    expect(protectorateOnEveOfWar()).toMatchObject({
+      controlledBy: "German Reich",
+    });
   });
 
   it("records Spain, not its neighbour, as controlling Spanish Morocco", () => {
-    const controllers = (data as TimelineData).features
+    const spanishMorocco = (data as TimelineData).features
       .filter(isCountry)
       .filter(
         ({ properties }) =>
           properties.nameEn === "Spanish protectorate in Morocco",
       )
-      .map(({ properties }) => properties.controlledBy);
-    expect(controllers).toEqual(["Spain"]);
+      .map(({ properties }) => properties);
+    expect(spanishMorocco).toEqual([
+      expect.objectContaining({ controlledBy: "Spain" }),
+    ]);
   });
 
   it("fills the Protectorate in another colour than the German Reich", () => {
     const reich = snapshotAt("Eve of war")
       .features.filter(isCountry)
       .find(({ properties }) => properties.nameEn === "German Reich");
-    expect(protectorateOnEveOfWar().fill).not.toBe(reich?.properties.fill);
+    if (!reich) {
+      throw new Error("No German Reich on the eve of war");
+    }
+    expect(protectorateOnEveOfWar().fill).not.toBe(reich.properties.fill);
   });
 
   it.each(breakpoints)(

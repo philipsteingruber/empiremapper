@@ -36,7 +36,9 @@ export function CountryCard({ country, summary, onClose }: CountryCardProps) {
         <CardDescription>
           {showNative && <span className="italic">{country.nameNative}</span>}
           {showNative && " · "}
-          {country.controlledBy && <>Controlled by {country.controlledBy} · </>}
+          {country.dependency && country.controlledBy && (
+            <>Controlled by {country.controlledBy} · </>
+          )}
           {formatValidity(country)}
         </CardDescription>
         <CardAction>

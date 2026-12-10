@@ -21,7 +21,6 @@ function country(nameEn: string, start: string, end: string): CountryFeature {
       wikidata: "",
       wikipedia: "",
       dependency: false,
-      controlledBy: "",
       fill: 0,
     },
   };

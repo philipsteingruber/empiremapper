@@ -5,7 +5,7 @@
 
 /**
  * Dependencies OHM leaves without a protectorate, colony or mandate
- * border_type: Spain's North African territories.
+ * border_type: Spain's North African Dependencies.
  */
 export const LISTED_DEPENDENCIES: ReadonlySet<number> = new Set([
   2860422, // Spanish protectorate in Morocco

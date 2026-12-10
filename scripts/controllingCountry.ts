@@ -1,13 +1,7 @@
 import type { Position } from "geojson";
 import { coexist } from "../src/snapshot/isValidOn.ts";
 import type { UncolouredFeature } from "../src/snapshot/snapshotFeature.ts";
-
-function polygonsOf(feature: UncolouredFeature): Position[][][] {
-  const { geometry } = feature;
-  return geometry.type === "Polygon"
-    ? [geometry.coordinates]
-    : geometry.coordinates;
-}
+import { polygonsOf, verticesOf } from "./countryGeometry.ts";
 
 /** Even-odd ray casting: whether a point lies inside a ring. */
 function inRing([x, y]: Position, ring: Position[]): boolean {
@@ -31,15 +25,19 @@ function contains(feature: UncolouredFeature, point: Position): boolean {
 
 /**
  * The English name of the independent Country that contains a Dependency
- * while it exists, or "" if none does. A Dependency's border often runs along its controlling Country's,
- * so every vertex votes and the Country containing the most wins.
+ * while it exists, or null if none does. A Dependency's border often runs
+ * along its controlling Country's, so every vertex votes and the Country
+ * containing the most wins.
  */
 export function controllingCountry(
   dependency: UncolouredFeature,
   countries: UncolouredFeature[],
-): string {
-  const vertices = polygonsOf(dependency).flat(2);
-  let best = { nameEn: "", votes: 0 };
+): string | null {
+  const vertices = verticesOf(dependency);
+  let best: { nameEn: string | null; votes: number } = {
+    nameEn: null,
+    votes: 0,
+  };
   const candidates = countries.filter(
     (country) =>
       !country.properties.dependency &&

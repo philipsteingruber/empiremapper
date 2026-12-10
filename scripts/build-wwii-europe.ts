@@ -18,7 +18,10 @@ import type {
 import { assignFillColors } from "./assignFillColors.ts";
 import { englishWikipediaTitle } from "./englishWikipediaTitle.ts";
 import { datesOf } from "./ohmRelation.ts";
-import { toCountryFeature } from "./toCountryFeature.ts";
+import {
+  DEPENDENCY_BORDER_TYPES,
+  toCountryFeature,
+} from "./toCountryFeature.ts";
 import { controllingCountry } from "./controllingCountry.ts";
 import {
   LISTED_CONTROLLERS,
@@ -125,7 +128,7 @@ async function relations(ids: number[]) {
  */
 async function dependencyIdsInRange(): Promise<number[]> {
   const { elements } = await overpass(
-    `[out:json][timeout:300];rel[boundary=administrative][admin_level=3][border_type~"^(protectorate|colony|mandate)$"](${BBOX});out tags;`,
+    `[out:json][timeout:300];rel[boundary=administrative][admin_level=3][border_type~"^(${[...DEPENDENCY_BORDER_TYPES].join("|")})$"](${BBOX});out tags;`,
   );
   const tagged = elements
     .filter((element) =>
@@ -139,10 +142,7 @@ async function dependencyIdsInRange(): Promise<number[]> {
   return [...new Set([...tagged, ...LISTED_DEPENDENCIES])];
 }
 
-/**
- * Countries and Dependencies, each Dependency recording the Country that
- * contains it. Dependencies come last, so they are drawn on top.
- */
+/** Countries and Dependencies, each Dependency recording its controller. */
 async function countries(ids: number[]): Promise<UncolouredFeature[]> {
   console.log(
     `Fetching borders for ${ids.length} Countries and Dependencies...`,
@@ -155,23 +155,19 @@ async function countries(ids: number[]): Promise<UncolouredFeature[]> {
   const independent = features.filter(
     ({ properties }) => !properties.dependency,
   );
-  const dependencies = features
-    .filter(({ properties }) => properties.dependency)
-    .map((feature) => ({
-      ...feature,
-      properties: {
-        ...feature.properties,
-        controlledBy:
-          LISTED_CONTROLLERS.get(feature.properties.id) ??
-          controllingCountry(feature, independent),
-      },
-    }));
-  for (const { properties } of dependencies) {
+  return features.map((feature) => {
+    const { properties } = feature;
+    if (!properties.dependency) {
+      return feature;
+    }
+    const controlledBy =
+      LISTED_CONTROLLERS.get(properties.id) ??
+      controllingCountry(feature, independent);
     console.log(
-      `  ${properties.nameEn}: controlled by ${properties.controlledBy || "no Country found"}`,
+      `  ${properties.nameEn}: controlled by ${controlledBy ?? "no Country found"}`,
     );
-  }
-  return [...independent, ...dependencies];
+    return { ...feature, properties: { ...properties, controlledBy } };
+  });
 }
 
 /** The Regions on the hand-kept list that exist during the Timeline. */
