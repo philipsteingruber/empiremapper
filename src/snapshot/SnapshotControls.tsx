@@ -12,6 +12,8 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { COUNTRY_BORDER_COLOR } from "@/map/muteModernMap";
 import {
+  REGION_COLOR,
+  REGION_FILL_OPACITY,
   SNAPSHOT_BORDER_COLOR,
   SNAPSHOT_LABEL_COLOR,
 } from "@/map/snapshotLayers";
@@ -99,6 +101,13 @@ export function SnapshotControls({
   );
 }
 
+/** An opacity as the two hex digits that end an #rrggbbaa colour. */
+function alphaHex(opacity: number): string {
+  return Math.round(opacity * 255)
+    .toString(16)
+    .padStart(2, "0");
+}
+
 function Legend({ dateLabel }: { dateLabel: string }) {
   return (
     <dl className="mt-2 grid grid-cols-[2.5rem_1fr] items-center gap-x-3 gap-y-2 text-xs">
@@ -122,6 +131,18 @@ function Legend({ dateLabel }: { dateLabel: string }) {
         Abc
       </dd>
       <dd>Country name then</dd>
+      <dd
+        aria-hidden
+        className="flex h-3.5 items-center justify-center text-[0.65rem] italic"
+        style={{
+          background: `${REGION_COLOR}${alphaHex(REGION_FILL_OPACITY)}`,
+          border: `2px dashed ${REGION_COLOR}`,
+          color: REGION_COLOR,
+        }}
+      >
+        Ab
+      </dd>
+      <dd>Region, such as the Polish Corridor</dd>
       <dd
         aria-hidden
         className="flex items-center justify-center gap-1 text-[0.65rem] whitespace-nowrap italic"
