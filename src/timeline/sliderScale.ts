@@ -1,7 +1,7 @@
 import { type DayNumber, dayNumber, wholeDayNumber } from "@/date/dayNumber";
 import { formatDate } from "@/date/formatDate";
 import type { IsoDate } from "@/date/isoDate";
-import type { Timeline } from "./timeline.ts";
+import { closingDate, openingDate, type Timeline } from "./timeline.ts";
 
 /** How far the track runs past the first and last Breakpoints, as a share of their span. */
 const MARGIN_SHARE = 0.02;
@@ -36,8 +36,8 @@ export interface SliderScale {
 
 export function sliderScale(timeline: Timeline): SliderScale {
   const { breakpoints } = timeline;
-  const first = dayNumber(breakpoints[0].date);
-  const last = dayNumber(breakpoints[breakpoints.length - 1].date);
+  const first = dayNumber(openingDate(timeline));
+  const last = dayNumber(closingDate(timeline));
   const margin = Math.max(
     MIN_MARGIN_DAYS,
     Math.round((last - first) * MARGIN_SHARE),
