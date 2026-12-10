@@ -1,5 +1,5 @@
 /**
- * Builds the WWII Europe data file (ADR 0003): every Country and city valid
+ * Builds the WWII Europe data file (ADR 0003): every Country, Region and city valid
  * at any moment of the Timeline, extracted from OpenHistoricalMap. Writes the
  * unsimplified file to scripts/.cache; `pnpm build-data` then simplifies it
  * into public/data. Run through `pnpm build-data`, not on its own.
@@ -11,6 +11,7 @@ import { SNAPSHOT_FILL_PALETTE } from "../src/snapshot/fillPalette.ts";
 import { type DateRange, isValidDuring } from "../src/snapshot/isValidOn.ts";
 import type {
   PlaceFeature,
+  RegionFeature,
   TimelineData,
   UncolouredFeature,
 } from "../src/snapshot/snapshotFeature.ts";
@@ -18,6 +19,8 @@ import { assignFillColors } from "./assignFillColors.ts";
 import { englishWikipediaTitle } from "./englishWikipediaTitle.ts";
 import { datesOf, toCountryFeature } from "./toCountryFeature.ts";
 import { type OhmNode, toPlaceFeatures } from "./toPlaceFeatures.ts";
+import { REGIONS } from "./regions.ts";
+import { toRegionFeature } from "./toRegionFeature.ts";
 
 const OVERPASS_URL =
   "https://overpass-api.openhistoricalmap.org/api/interpreter";
@@ -97,18 +100,41 @@ function relationOf(feature: Feature) {
   return { id, tags, geometry: feature.geometry };
 }
 
-async function countries(ids: number[]): Promise<UncolouredFeature[]> {
-  console.log(`Fetching borders for ${ids.length} Countries...`);
+/** The relations with these ids, with their geometry assembled. */
+async function relations(ids: number[]) {
   const raw = await overpass(
     `[out:json][timeout:900];rel(id:${ids.join(",")});out body;>;out skel qt;`,
   );
   const collection = osmtogeojson(raw) as FeatureCollection;
-  const relations = collection.features.filter((feature) =>
-    String(feature.id).startsWith("relation/"),
-  );
-  return relations
-    .map((feature) => toCountryFeature(relationOf(feature), WWII_EUROPE))
+  return collection.features
+    .filter((feature) => String(feature.id).startsWith("relation/"))
+    .map(relationOf);
+}
+
+async function countries(ids: number[]): Promise<UncolouredFeature[]> {
+  console.log(`Fetching borders for ${ids.length} Countries...`);
+  return (await relations(ids))
+    .map((relation) => toCountryFeature(relation, WWII_EUROPE))
     .filter((feature): feature is UncolouredFeature => feature !== null);
+}
+
+/** The Regions on the hand-kept list that exist during the Timeline. */
+async function regions(): Promise<RegionFeature[]> {
+  console.log(`Fetching borders for ${REGIONS.length} Region relations...`);
+  const fetched = new Map(
+    (await relations(REGIONS.map(({ id }) => id))).map((relation) => [
+      relation.id,
+      relation,
+    ]),
+  );
+  return REGIONS.flatMap((entry) => {
+    const relation = fetched.get(entry.id);
+    if (!relation) {
+      throw new Error(`Region relation ${entry.id} is not in OHM`);
+    }
+    const feature = toRegionFeature(relation, entry, WWII_EUROPE);
+    return feature ? [feature] : [];
+  });
 }
 
 /** Retries a rate-limited Wikidata request at most this many times. */
@@ -274,15 +300,16 @@ async function main() {
     await withEnglishTitles(await countries(await countryIdsInRange())),
     SNAPSHOT_FILL_PALETTE.length,
   );
+  const regionFeatures = await regions();
   const placeFeatures = await places();
   const data: TimelineData = {
     type: "FeatureCollection",
-    features: [...countryFeatures, ...placeFeatures],
+    features: [...countryFeatures, ...regionFeatures, ...placeFeatures],
   };
   mkdirSync(new URL("./", OUTPUT), { recursive: true });
   writeFileSync(OUTPUT, JSON.stringify(data));
   console.log(
-    `Wrote ${countryFeatures.length} Countries and ${placeFeatures.length} places`,
+    `Wrote ${countryFeatures.length} Countries, ${regionFeatures.length} Regions and ${placeFeatures.length} places`,
   );
 }
 

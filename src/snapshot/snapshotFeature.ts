@@ -1,9 +1,9 @@
 import type { Feature, MultiPolygon, Point, Polygon } from "geojson";
 
 /**
- * What a Snapshot feature is. Dependencies and Regions join in later slices.
+ * What a Snapshot feature is. Dependencies join in a later slice.
  */
-export type FeatureKind = "country" | "place";
+export type FeatureKind = "country" | "region" | "place";
 
 export interface CountryProperties {
   /** The OpenHistoricalMap relation id. */
@@ -26,6 +26,30 @@ export interface CountryProperties {
 }
 
 export type CountryFeature = Feature<Polygon | MultiPolygon, CountryProperties>;
+
+/**
+ * A Region: a named area history books refer to, such as the Polish
+ * Corridor, drawn only where an OpenHistoricalMap relation defines its border.
+ */
+export interface RegionProperties {
+  /** The OpenHistoricalMap relation id. */
+  id: number;
+  kind: "region";
+  /** OHM start_date, or a local correction of it: inclusive. */
+  start: string;
+  /** OHM end_date, or "" while still current: exclusive. */
+  end: string;
+  /** The relation's English name, else its native name. */
+  nameEn: string;
+  /**
+   * The name history books use for the area, where it differs from the
+   * relation's own, such as Polish Corridor for the Pomeranian Voivodeship;
+   * "" otherwise.
+   */
+  knownAs: string;
+}
+
+export type RegionFeature = Feature<Polygon | MultiPolygon, RegionProperties>;
 
 /** One version of a place (a city), as OpenHistoricalMap dates it. */
 export interface PlaceProperties {
@@ -64,7 +88,7 @@ export interface PlaceProperties {
 
 export type PlaceFeature = Feature<Point, PlaceProperties>;
 
-export type SnapshotFeature = CountryFeature | PlaceFeature;
+export type SnapshotFeature = CountryFeature | RegionFeature | PlaceFeature;
 
 /** What a card can show: a Country or a place on the Snapshot. */
 export type MapSubject = CountryProperties | PlaceProperties;
@@ -90,6 +114,10 @@ export type Snapshot = TimelineData & { readonly __brand: "Snapshot" };
 
 export function isCountry(feature: SnapshotFeature): feature is CountryFeature {
   return feature.properties.kind === "country";
+}
+
+export function isRegion(feature: SnapshotFeature): feature is RegionFeature {
+  return feature.properties.kind === "region";
 }
 
 export function isPlace(feature: SnapshotFeature): feature is PlaceFeature {

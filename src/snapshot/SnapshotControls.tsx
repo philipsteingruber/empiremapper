@@ -12,6 +12,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { COUNTRY_BORDER_COLOR } from "@/map/muteModernMap";
 import {
+  REGION_COLOR,
   SNAPSHOT_BORDER_COLOR,
   SNAPSHOT_LABEL_COLOR,
 } from "@/map/snapshotLayers";
@@ -122,6 +123,18 @@ function Legend({ dateLabel }: { dateLabel: string }) {
         Abc
       </dd>
       <dd>Country name then</dd>
+      <dd
+        aria-hidden
+        className="flex h-3.5 items-center justify-center text-[0.65rem] italic"
+        style={{
+          background: `${REGION_COLOR}40`,
+          border: `2px dashed ${REGION_COLOR}`,
+          color: REGION_COLOR,
+        }}
+      >
+        Ab
+      </dd>
+      <dd>Region, such as the Polish Corridor</dd>
       <dd
         aria-hidden
         className="flex items-center justify-center gap-1 text-[0.65rem] whitespace-nowrap italic"

@@ -5,9 +5,11 @@ import { SNAPSHOT_FILL_PALETTE } from "./fillPalette.ts";
 import { PLACE_ZOOMS, placeMinZoom } from "@/map/placeMinZoom";
 import { searchPlaces } from "@/search/searchPlaces";
 import { placeLabel } from "./placeLabel.ts";
+import { regionLabel } from "./regionLabel.ts";
 import {
   isCountry,
   isPlace,
+  isRegion,
   type PlaceProperties,
   type TimelineData,
 } from "./snapshotFeature.ts";
@@ -63,6 +65,9 @@ function offenders(
 const countries = features.filter(
   (feature) => feature.properties?.kind === "country",
 );
+const regions = features.filter(
+  (feature) => feature.properties?.kind === "region",
+);
 const places = features.filter(
   (feature) => feature.properties?.kind === "place",
 );
@@ -81,12 +86,13 @@ describe("the WWII Europe Timeline data file", () => {
     expect(features.length).toBeGreaterThan(0);
   });
 
-  it("marks every feature as a Country or a place", () => {
+  it("marks every feature as a Country, a Region or a place", () => {
     expect(
       offenders(
         (feature) =>
           feature.type === "Feature" &&
           (feature.properties?.kind === "country" ||
+            feature.properties?.kind === "region" ||
             feature.properties?.kind === "place"),
         (feature) => feature.properties?.kind,
       ),
@@ -156,6 +162,31 @@ describe("the WWII Europe Timeline data file", () => {
       offenders(
         (feature) => Number.isInteger(feature.properties?.id),
         (feature) => feature.properties?.id,
+      ),
+    ).toEqual([]);
+  });
+
+  it("gives every Region a Polygon or MultiPolygon geometry", () => {
+    expect(
+      offenders(
+        (feature) =>
+          feature.geometry?.type === "Polygon" ||
+          feature.geometry?.type === "MultiPolygon",
+        (feature) => feature.geometry?.type,
+        regions,
+      ),
+    ).toEqual([]);
+  });
+
+  it("gives every Region a name", () => {
+    expect(
+      offenders(
+        (feature) => {
+          const name = feature.properties?.nameEn;
+          return typeof name === "string" && name.trim() !== "";
+        },
+        (feature) => feature.properties?.nameEn,
+        regions,
       ),
     ).toEqual([]);
   });
@@ -258,6 +289,12 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
 
   const labelsOnEveOfWar = () => placesAt("Eve of war").map(placeLabel);
 
+  function regionsAt(label: string): string[] {
+    return snapshotAt(label)
+      .features.filter(isRegion)
+      .map(({ properties }) => regionLabel(properties));
+  }
+
   function lwowOnEveOfWar(): PlaceProperties {
     const lwow = placesAt("Eve of war").find(
       ({ historicalName }) => historicalName === "Lwów",
@@ -314,6 +351,32 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
     const minZooms = new Set(placesAt("Eve of war").map(placeMinZoom));
 
     expect(PLACE_ZOOMS.filter((zoom) => !minZooms.has(zoom))).toEqual([]);
+  });
+
+  it("shows the Polish Corridor as a Region on the eve of war", () => {
+    expect(regionsAt("Eve of war")).toContain("Polish Corridor");
+  });
+
+  it("shows the Reichsgau Sudetenland as a Region on the eve of war", () => {
+    expect(regionsAt("Eve of war")).toContain("Reichsgau Sudetenland");
+  });
+
+  it("shows no Reichsgau Sudetenland before the Reichsgau was set up", () => {
+    expect(regionsAt("Versailles borders")).not.toContain(
+      "Reichsgau Sudetenland",
+    );
+  });
+
+  it("shows no Polish Corridor once Poland is partitioned", () => {
+    expect(regionsAt("Poland partitioned")).not.toContain("Polish Corridor");
+  });
+
+  it("draws one Polish Corridor at a time, even where two versions' OHM dates overlap", () => {
+    expect(
+      regionsAt("Versailles borders").filter(
+        (label) => label === "Polish Corridor",
+      ),
+    ).toHaveLength(1);
   });
 
   it("shows Poland on the eve of war", () => {
