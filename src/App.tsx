@@ -16,6 +16,7 @@ import {
   setSnapshotOpacity,
 } from "@/map/snapshotLayers";
 import { placeMinZoom } from "@/map/placeMinZoom";
+import { readLastVisit, writeLastVisit } from "@/reopen/lastVisitStorage";
 import { onSnapshotPointer } from "@/map/snapshotPointer";
 import { PlaceSearch } from "@/search/PlaceSearch";
 import { searchPlaces, type PlaceResult } from "@/search/searchPlaces";
@@ -73,12 +74,16 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
   const drawnRef = useRef<Snapshot>(EMPTY_SNAPSHOT);
   const pendingRef = useRef<Snapshot | null>(null);
 
-  const [timeline, setTimeline] = useState(timelines[0]);
+  // Read once: where the reader left off, or the first Timeline's opening.
+  const [lastVisit] = useState(() => readLastVisit(timelines));
+  // The map's moveend handler saves the visit, so it reads the Timeline and
+  // date through refs.
+  const [timeline, timelineRef, setTimelineValue] = useStateWithRef(
+    lastVisit.timeline,
+  );
   // Data arrives after the map loads, possibly after a chip or the opacity slider
   // changed; the refs hand those latest values to the async load.
-  const [date, dateRef, setDateValue] = useStateWithRef(
-    openingDate(timelines[0]),
-  );
+  const [date, dateRef, setDateValue] = useStateWithRef(lastVisit.date);
   const [opacity, opacityRef, setOpacityValue] =
     useStateWithRef(INITIAL_OPACITY);
   // Place Search renders from the loaded data; the map handlers read the ref.
@@ -121,6 +126,16 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
     );
   }
 
+  /** Saves where the reader is, so the next visit reopens there. */
+  function saveVisit(map: MapLibreMap) {
+    const { lng, lat } = map.getCenter();
+    writeLastVisit({
+      timeline: timelineRef.current,
+      date: dateRef.current,
+      view: { center: [lng, lat], zoom: map.getZoom() },
+    });
+  }
+
   async function loadData(map: MapLibreMap, next: Timeline) {
     const teardown = teardownRef.current;
     if (!teardown) {
@@ -156,6 +171,8 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
       select: card.select,
       placeById,
     });
+    // Every pan, zoom, flight and jump ends in moveend.
+    map.on("moveend", () => saveVisit(map));
     void loadData(map, timeline);
   }
 
@@ -163,7 +180,11 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
   function handleDateChange(next: IsoDate) {
     setDateValue(next);
     const map = mapRef.current;
-    if (!map || !dataRef.current) {
+    if (!map) {
+      return;
+    }
+    saveVisit(map);
+    if (!dataRef.current) {
       return;
     }
     const snapshot = snapshotOn(dataRef.current, next);
@@ -206,7 +227,7 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
 
   /** Opens a Timeline at its first Breakpoint and home view. */
   function handleTimelineChange(next: Timeline) {
-    setTimeline(next);
+    setTimelineValue(next);
     setDateValue(openingDate(next));
     setError(null);
     card.select(null);
@@ -227,7 +248,7 @@ function TimelineMap({ timelines }: { timelines: Timeline[] }) {
   }
 
   return (
-    <ModernMap initialView={timeline.homeView} onLoad={handleMapLoad}>
+    <ModernMap initialView={lastVisit.view} onLoad={handleMapLoad}>
       <TimelineBar
         timelines={timelines}
         timeline={timeline}

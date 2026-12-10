@@ -81,6 +81,17 @@ function parseHomeView(
   return { center: [center[0], center[1]], zoom };
 }
 
+/** `value` as a map position, or null if it is not a valid one. */
+export function asHomeView(value: unknown): HomeView | null {
+  try {
+    return parseHomeView(value, (problem) => {
+      throw new Error(problem);
+    });
+  } catch {
+    return null;
+  }
+}
+
 function parseBreakpoints(
   value: unknown,
   fail: (problem: string) => never,
