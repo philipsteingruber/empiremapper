@@ -1,7 +1,7 @@
 import type { Feature, MultiPolygon, Point, Polygon } from "geojson";
 
 /**
- * What a Snapshot feature is. Dependencies join in a later slice.
+ * What a Snapshot feature is. A Dependency is a Country (see CountryProperties).
  */
 export type FeatureKind = "country" | "region" | "place";
 
@@ -18,6 +18,16 @@ export interface CountryProperties {
   wikidata: string;
   /** English Wikipedia article title, or "" if the Country has none. */
   wikipedia: string;
+  /**
+   * Whether this is a Dependency: a protectorate, colony or mandate, drawn
+   * on top of the Country that controls it.
+   */
+  dependency: boolean;
+  /**
+   * The English name of the Country controlling a Dependency, such as German
+   * Reich; "" for an independent Country, or if no Country contains it.
+   */
+  controlledBy: string;
   /**
    * Index into the fill palette, chosen at build time so that Countries which
    * touch and exist at the same time never share a colour.

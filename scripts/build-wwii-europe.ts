@@ -1,5 +1,5 @@
 /**
- * Builds the WWII Europe data file (ADR 0003): every Country, Region and city valid
+ * Builds the WWII Europe data file (ADR 0003): every Country, Dependency, Region and city valid
  * at any moment of the Timeline, extracted from OpenHistoricalMap. Writes the
  * unsimplified file to scripts/.cache; `pnpm build-data` then simplifies it
  * into public/data. Run through `pnpm build-data`, not on its own.
@@ -19,6 +19,12 @@ import { assignFillColors } from "./assignFillColors.ts";
 import { englishWikipediaTitle } from "./englishWikipediaTitle.ts";
 import { datesOf } from "./ohmRelation.ts";
 import { toCountryFeature } from "./toCountryFeature.ts";
+import { controllingCountry } from "./controllingCountry.ts";
+import {
+  LISTED_CONTROLLERS,
+  LISTED_DEPENDENCIES,
+  NOT_DEPENDENCIES,
+} from "./dependencies.ts";
 import { type OhmNode, toPlaceFeatures } from "./toPlaceFeatures.ts";
 import { REGIONS } from "./regions.ts";
 import { toRegionFeature } from "./toRegionFeature.ts";
@@ -112,11 +118,60 @@ async function relations(ids: number[]) {
     .map(relationOf);
 }
 
+/**
+ * Ids of Dependency relations valid at some point in the Timeline: those OHM
+ * tags as protectorates, colonies or mandates in the bbox, and the hand-kept
+ * list of untagged ones. Other admin_level 3 relations are subdivisions.
+ */
+async function dependencyIdsInRange(): Promise<number[]> {
+  const { elements } = await overpass(
+    `[out:json][timeout:300];rel[boundary=administrative][admin_level=3][border_type~"^(protectorate|colony|mandate)$"](${BBOX});out tags;`,
+  );
+  const tagged = elements
+    .filter((element) =>
+      isValidDuring(datesOf(element.tags ?? {}), WWII_EUROPE),
+    )
+    .map((element) => element.id)
+    .filter((id) => !NOT_DEPENDENCIES.has(id));
+  console.log(
+    `${tagged.length} tagged Dependencies valid in the Timeline, ${LISTED_DEPENDENCIES.size} listed`,
+  );
+  return [...new Set([...tagged, ...LISTED_DEPENDENCIES])];
+}
+
+/**
+ * Countries and Dependencies, each Dependency recording the Country that
+ * contains it. Dependencies come last, so they are drawn on top.
+ */
 async function countries(ids: number[]): Promise<UncolouredFeature[]> {
-  console.log(`Fetching borders for ${ids.length} Countries...`);
-  return (await relations(ids))
-    .map((relation) => toCountryFeature(relation, WWII_EUROPE))
+  console.log(
+    `Fetching borders for ${ids.length} Countries and Dependencies...`,
+  );
+  const features = (await relations(ids))
+    .map((relation) =>
+      toCountryFeature(relation, WWII_EUROPE, LISTED_DEPENDENCIES),
+    )
     .filter((feature): feature is UncolouredFeature => feature !== null);
+  const independent = features.filter(
+    ({ properties }) => !properties.dependency,
+  );
+  const dependencies = features
+    .filter(({ properties }) => properties.dependency)
+    .map((feature) => ({
+      ...feature,
+      properties: {
+        ...feature.properties,
+        controlledBy:
+          LISTED_CONTROLLERS.get(feature.properties.id) ??
+          controllingCountry(feature, independent),
+      },
+    }));
+  for (const { properties } of dependencies) {
+    console.log(
+      `  ${properties.nameEn}: controlled by ${properties.controlledBy || "no Country found"}`,
+    );
+  }
+  return [...independent, ...dependencies];
 }
 
 /** The Regions on the hand-kept list that exist during the Timeline. */
@@ -305,7 +360,12 @@ async function places(): Promise<PlaceFeature[]> {
 
 async function main() {
   const countryFeatures = assignFillColors(
-    await withEnglishTitles(await countries(await countryIdsInRange())),
+    await withEnglishTitles(
+      await countries([
+        ...(await countryIdsInRange()),
+        ...(await dependencyIdsInRange()),
+      ]),
+    ),
     SNAPSHOT_FILL_PALETTE.length,
   );
   const regionFeatures = await regions();

@@ -33,6 +33,8 @@ function square(
       nameNative: `Country ${id}`,
       wikidata: "",
       wikipedia: "",
+      dependency: false,
+      controlledBy: "",
     },
   };
 }

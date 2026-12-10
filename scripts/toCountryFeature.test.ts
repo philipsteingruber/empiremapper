@@ -48,6 +48,8 @@ describe("toCountryFeature", () => {
         nameNative: "Freie Stadt Danzig",
         wikidata: "Q153445",
         wikipedia: "en:Free City of Danzig",
+        dependency: false,
+        controlledBy: "",
       },
     });
   });
@@ -95,6 +97,40 @@ describe("toCountryFeature", () => {
       },
     };
     expect(toCountryFeature(openBorder, WWII_EUROPE)).toBeNull();
+  });
+
+  it("keeps a protectorate as a Dependency", () => {
+    const bohemia = relation({
+      admin_level: "3",
+      border_type: "protectorate",
+      start_date: "1939-03-14",
+      end_date: "1945-05-08",
+    });
+    expect(toCountryFeature(bohemia, WWII_EUROPE)?.properties.dependency).toBe(
+      true,
+    );
+  });
+
+  it("rejects an internal subdivision at admin level 3, such as Prussia", () => {
+    const prussia = relation({
+      admin_level: "3",
+      border_type: "state",
+      start_date: "1918-11-09",
+      end_date: "1947-02-25",
+    });
+    expect(toCountryFeature(prussia, WWII_EUROPE)).toBeNull();
+  });
+
+  it("keeps a hand-listed relation as a Dependency even without its tags", () => {
+    const morocco = relation({
+      admin_level: "3",
+      start_date: "1926-05-27",
+      end_date: "1946-06-17",
+    });
+    expect(
+      toCountryFeature(morocco, WWII_EUROPE, new Set([morocco.id]))?.properties
+        .dependency,
+    ).toBe(true);
   });
 });
 

@@ -23,6 +23,8 @@ function country(
     nameNative: nameEn,
     wikidata,
     wikipedia: nameEn,
+    dependency: false,
+    controlledBy: "",
     fill: 0,
   };
 }

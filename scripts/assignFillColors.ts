@@ -1,5 +1,5 @@
 import type { Position } from "geojson";
-import { isValidOn } from "../src/snapshot/isValidOn.ts";
+import { coexist } from "../src/snapshot/isValidOn.ts";
 import type {
   CountryFeature,
   UncolouredFeature,
@@ -10,14 +10,6 @@ function verticesOf(feature: UncolouredFeature): Position[] {
   const polygons =
     geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
   return polygons.flat(2);
-}
-
-/** Whether two features exist on at least one common day. */
-function coexist(a: UncolouredFeature, b: UncolouredFeature): boolean {
-  return (
-    isValidOn(a.properties, b.properties.start) ||
-    isValidOn(b.properties, a.properties.start)
-  );
 }
 
 /**
@@ -40,7 +32,10 @@ function touchingNeighbours(features: UncolouredFeature[]): Set<number>[] {
   for (const atVertex of featuresAtVertex.values()) {
     for (const a of atVertex) {
       for (const b of atVertex) {
-        if (a !== b && coexist(features[a], features[b])) {
+        if (
+          a !== b &&
+          coexist(features[a].properties, features[b].properties)
+        ) {
           neighbours[a].add(b);
         }
       }

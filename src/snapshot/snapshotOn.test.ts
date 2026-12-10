@@ -20,6 +20,8 @@ function country(nameEn: string, start: string, end: string): CountryFeature {
       nameNative: nameEn,
       wikidata: "",
       wikipedia: "",
+      dependency: false,
+      controlledBy: "",
       fill: 0,
     },
   };
