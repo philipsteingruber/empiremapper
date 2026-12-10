@@ -33,6 +33,7 @@ function square(
       nameNative: `Country ${id}`,
       wikidata: "",
       wikipedia: "",
+      dependency: false,
     },
   };
 }
@@ -43,6 +44,22 @@ function fillOf(features: ReturnType<typeof assignFillColors>, id: number) {
 }
 
 describe("assignFillColors", () => {
+  it("gives a Dependency another colour than its controller even where their borders never meet", () => {
+    const reich = square(1, 10, 50);
+    // Offset so that no vertex is shared, as with an enclave.
+    const enclave = square(2, 10.5, 50.5);
+    const protectorate: UncolouredFeature = {
+      ...enclave,
+      properties: {
+        ...enclave.properties,
+        dependency: true,
+        controlledBy: reich.properties.nameEn,
+      },
+    };
+    const coloured = assignFillColors([reich, protectorate], 8);
+    expect(fillOf(coloured, 2)).not.toBe(fillOf(coloured, 1));
+  });
+
   it("gives touching Countries that exist at the same time different colours", () => {
     const coloured = assignFillColors(
       [square(1, 18, 54), square(2, 19, 54)],

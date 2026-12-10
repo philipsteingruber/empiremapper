@@ -166,6 +166,19 @@ describe("the WWII Europe Timeline data file", () => {
     ).toEqual([]);
   });
 
+  it("records the controlling Country of every Dependency", () => {
+    expect(
+      offenders(
+        (feature) =>
+          feature.properties?.dependency !== true ||
+          (typeof feature.properties.controlledBy === "string" &&
+            feature.properties.controlledBy !== ""),
+        (feature) => feature.properties?.controlledBy,
+        countries,
+      ),
+    ).toEqual([]);
+  });
+
   it("gives every Region a Polygon or MultiPolygon geometry", () => {
     expect(
       offenders(
@@ -352,6 +365,69 @@ describe("the WWII Europe data at its Timeline's Breakpoints", () => {
 
     expect(PLACE_ZOOMS.filter((zoom) => !minZooms.has(zoom))).toEqual([]);
   });
+
+  function protectorateOnEveOfWar() {
+    const protectorate = snapshotAt("Eve of war")
+      .features.filter(isCountry)
+      .find(
+        ({ properties }) =>
+          properties.nameEn === "Protectorate of Bohemia and Moravia",
+      );
+    if (!protectorate) {
+      throw new Error(
+        "No Protectorate of Bohemia and Moravia on the eve of war",
+      );
+    }
+    return protectorate.properties;
+  }
+
+  it("draws the Protectorate of Bohemia and Moravia as a Dependency on the eve of war", () => {
+    expect(protectorateOnEveOfWar().dependency).toBe(true);
+  });
+
+  it("records the German Reich as controlling the Protectorate on the eve of war", () => {
+    expect(protectorateOnEveOfWar()).toMatchObject({
+      controlledBy: "German Reich",
+    });
+  });
+
+  it("records Spain, not its neighbour, as controlling Spanish Morocco", () => {
+    const spanishMorocco = (data as TimelineData).features
+      .filter(isCountry)
+      .filter(
+        ({ properties }) =>
+          properties.nameEn === "Spanish protectorate in Morocco",
+      )
+      .map(({ properties }) => properties);
+    expect(spanishMorocco).toEqual([
+      expect.objectContaining({ controlledBy: "Spain" }),
+    ]);
+  });
+
+  it("fills the Protectorate in another colour than the German Reich", () => {
+    const reich = snapshotAt("Eve of war")
+      .features.filter(isCountry)
+      .find(({ properties }) => properties.nameEn === "German Reich");
+    if (!reich) {
+      throw new Error("No German Reich on the eve of war");
+    }
+    expect(protectorateOnEveOfWar().fill).not.toBe(reich.properties.fill);
+  });
+
+  it.each(breakpoints)(
+    "draws no internal subdivision such as Prussia, Ostmark or a Soviet republic on $date",
+    ({ date }) => {
+      const subdivisions = snapshotOn(data as TimelineData, date)
+        .features.filter(isCountry)
+        .map(({ properties }) => properties.nameEn)
+        .filter((name) =>
+          /Prussia|Ostmark|Soviet Socialist Republic$|Soviet Federative/.test(
+            name,
+          ),
+        );
+      expect(subdivisions).toEqual([]);
+    },
+  );
 
   it("shows the Polish Corridor as a Region on the eve of war", () => {
     expect(regionsAt("Eve of war")).toContain("Polish Corridor");

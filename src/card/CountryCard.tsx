@@ -22,7 +22,8 @@ interface CountryCardProps {
 }
 
 /**
- * Details for the Country under the pointer or finger. The header comes from
+ * Details for the Country under the pointer or finger, and for a Dependency
+ * the Country controlling it. The header comes from
  * the data file and shows at once; the Wikipedia summary fills in below.
  */
 export function CountryCard({ country, summary, onClose }: CountryCardProps) {
@@ -35,6 +36,9 @@ export function CountryCard({ country, summary, onClose }: CountryCardProps) {
         <CardDescription>
           {showNative && <span className="italic">{country.nameNative}</span>}
           {showNative && " · "}
+          {country.dependency && country.controlledBy && (
+            <>Controlled by {country.controlledBy} · </>
+          )}
           {formatValidity(country)}
         </CardDescription>
         <CardAction>

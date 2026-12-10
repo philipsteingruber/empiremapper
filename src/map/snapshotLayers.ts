@@ -169,11 +169,17 @@ function collection<F extends Feature>(features: F[]): FeatureCollection {
  */
 function sourceData(snapshot: Snapshot): Record<string, FeatureCollection> {
   const regions = regionFeatures(snapshot);
+  // MapLibre paints later features on top, so Dependencies come last and
+  // cover the Country that controls them.
+  const countries = snapshot.features
+    .filter(isCountry)
+    .toSorted(
+      (a, b) =>
+        Number(a.properties.dependency) - Number(b.properties.dependency),
+    );
   return {
-    [SOURCE]: collection(snapshot.features.filter(isCountry)),
-    [LABEL_SOURCE]: collection(
-      onLargestPart(snapshot.features.filter(isCountry)),
-    ),
+    [SOURCE]: collection(countries),
+    [LABEL_SOURCE]: collection(onLargestPart(countries)),
     [REGION_SOURCE]: collection(regions),
     [REGION_LABEL_SOURCE]: collection(onLargestPart(regions)),
     [PLACE_SOURCE]: collection(placeFeatures(snapshot)),

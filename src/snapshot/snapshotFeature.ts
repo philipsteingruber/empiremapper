@@ -1,11 +1,11 @@
 import type { Feature, MultiPolygon, Point, Polygon } from "geojson";
 
 /**
- * What a Snapshot feature is. Dependencies join in a later slice.
+ * What a Snapshot feature is. A Dependency is a Country (see CountryProperties).
  */
 export type FeatureKind = "country" | "region" | "place";
 
-export interface CountryProperties {
+interface CountryCommon {
   /** The OpenHistoricalMap relation id. */
   id: number;
   kind: "country";
@@ -24,6 +24,23 @@ export interface CountryProperties {
    */
   fill: number;
 }
+
+/**
+ * Whether a Country is independent, or a Dependency: a protectorate, colony or
+ * mandate, drawn on top of the Country that controls it.
+ */
+export type CountryStatus =
+  | { dependency: false }
+  | {
+      dependency: true;
+      /**
+       * The English name of the controlling Country, such as German Reich, or
+       * null if the build found none.
+       */
+      controlledBy: string | null;
+    };
+
+export type CountryProperties = CountryCommon & CountryStatus;
 
 export type CountryFeature = Feature<Polygon | MultiPolygon, CountryProperties>;
 
@@ -96,7 +113,7 @@ export type MapSubject = CountryProperties | PlaceProperties;
 /** A Country feature before the build has chosen its fill colour. */
 export type UncolouredFeature = Feature<
   Polygon | MultiPolygon,
-  Omit<CountryProperties, "fill">
+  Omit<CountryCommon, "fill"> & CountryStatus
 >;
 
 /** One Timeline's data file: every feature valid anywhere in its date range. */

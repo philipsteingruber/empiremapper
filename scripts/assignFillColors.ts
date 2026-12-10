@@ -1,24 +1,9 @@
-import type { Position } from "geojson";
-import { isValidOn } from "../src/snapshot/isValidOn.ts";
+import { coexist } from "../src/snapshot/isValidOn.ts";
 import type {
   CountryFeature,
   UncolouredFeature,
 } from "../src/snapshot/snapshotFeature.ts";
-
-function verticesOf(feature: UncolouredFeature): Position[] {
-  const { geometry } = feature;
-  const polygons =
-    geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
-  return polygons.flat(2);
-}
-
-/** Whether two features exist on at least one common day. */
-function coexist(a: UncolouredFeature, b: UncolouredFeature): boolean {
-  return (
-    isValidOn(a.properties, b.properties.start) ||
-    isValidOn(b.properties, a.properties.start)
-  );
-}
+import { verticesOf } from "./countryGeometry.ts";
 
 /**
  * For each feature, the indices of features that touch it and exist at the
@@ -40,7 +25,10 @@ function touchingNeighbours(features: UncolouredFeature[]): Set<number>[] {
   for (const atVertex of featuresAtVertex.values()) {
     for (const a of atVertex) {
       for (const b of atVertex) {
-        if (a !== b && coexist(features[a], features[b])) {
+        if (
+          a !== b &&
+          coexist(features[a].properties, features[b].properties)
+        ) {
           neighbours[a].add(b);
         }
       }
@@ -50,14 +38,41 @@ function touchingNeighbours(features: UncolouredFeature[]): Set<number>[] {
 }
 
 /**
+ * Links each Dependency to the Country controlling it as neighbours, so the
+ * two never share a colour even where their borders never meet.
+ */
+function linkControllers(
+  features: UncolouredFeature[],
+  neighbours: Set<number>[],
+): void {
+  features.forEach(({ properties }, index) => {
+    if (!properties.dependency || properties.controlledBy === null) {
+      return;
+    }
+    features.forEach((other, otherIndex) => {
+      if (
+        !other.properties.dependency &&
+        other.properties.nameEn === properties.controlledBy &&
+        coexist(properties, other.properties)
+      ) {
+        neighbours[index].add(otherIndex);
+        neighbours[otherIndex].add(index);
+      }
+    });
+  });
+}
+
+/**
  * Chooses a fill palette index per feature so that touching Countries never
- * share a colour while they coexist: a greedy graph colouring.
+ * share a colour while they coexist, nor a Dependency and its controller: a
+ * greedy graph colouring.
  */
 export function assignFillColors(
   features: UncolouredFeature[],
   paletteSize: number,
 ): CountryFeature[] {
   const neighbours = touchingNeighbours(features);
+  linkControllers(features, neighbours);
   const fills: number[] = [];
   features.forEach((_feature, index) => {
     const taken = new Set(

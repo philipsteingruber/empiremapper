@@ -122,7 +122,10 @@ function Legend({ dateLabel }: { dateLabel: string }) {
           border: `2px solid ${SNAPSHOT_BORDER_COLOR}`,
         }}
       />
-      <dd>Country (colours only tell neighbours apart)</dd>
+      <dd>
+        Country, including protectorates and colonies (colours only tell
+        neighbours apart)
+      </dd>
       <dd
         aria-hidden
         className="text-center italic"

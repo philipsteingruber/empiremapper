@@ -66,3 +66,8 @@ export function isValidDuring(feature: Dated, range: DateRange): boolean {
 export function startsLater(a: Dated, b: Dated): boolean {
   return (dayNumber(a.start) ?? -Infinity) > (dayNumber(b.start) ?? -Infinity);
 }
+
+/** Whether two dated features exist on at least one common day. */
+export function coexist(a: Dated, b: Dated): boolean {
+  return isValidOn(a, b.start) || isValidOn(b, a.start);
+}
